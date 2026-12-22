@@ -35,7 +35,7 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 ### Input validation and request limits
 - Pydantic validates every request shape. Domain rules (amounts, tax rates, dates, currencies) are checked in services (`DomainValidationError`).
 - **New:** request bodies are capped before they are buffered: 1 MB for JSON, forms and webhooks; `MAX_UPLOAD_MB` + 64 KB for uploads. Content-Length is checked up front, and streamed bodies are counted. `BodySizeLimitMiddleware`.
-- **New:** rate limits (`app/core/rate_limit.py`), shared through Redis in production (D-038):
+- **New:** rate limits (`app/core/rate_limit.py`), in memory, or shared through Redis when `REDIS_URL` is set (D-038):
 
   | Route | Limit |
   |---|---|

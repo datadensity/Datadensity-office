@@ -103,7 +103,7 @@ export function AccountingPanel({
                       .join(" · ")
                   : data.available
                     ? `Approved invoices and expenses are sent to ${name}, with their customers and vendors. ${name} stays the books of record.`
-                    : `The server has no ${name} app credentials yet. See docs/setup/xero.md.`}
+                    : `The server has no ${name} app credentials yet. See docs/setup.md.`}
               </span>
               {conn?.last_error && (
                 <span className="text-[12px] text-negative">{conn.last_error}</span>

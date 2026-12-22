@@ -160,7 +160,7 @@ class ChannelSetup:
 
     async def start_slack(self, user: User, org_id: uuid.UUID, next_path: str) -> SlackStart:
         if not self._settings.slack_enabled:
-            raise ConflictError("Slack is not configured on this server (see docs/setup/slack.md).")
+            raise ConflictError("Slack is not configured on this server (see docs/setup.md).")
         await self._manager(user, org_id)
         state = self._signer.dumps(
             {"o": str(org_id), "u": str(user.id), "n": next_path, "r": secrets.token_hex(8)}
@@ -219,9 +219,7 @@ class ChannelSetup:
         """Connect the business number (checked against Meta), or change its
         template; the token may be left out to keep the stored one."""
         if not self._settings.whatsapp_enabled:
-            raise ConflictError(
-                "WhatsApp is not configured on this server (see docs/setup/whatsapp.md)."
-            )
+            raise ConflictError("WhatsApp is not configured on this server (see docs/setup.md).")
         await self._manager(user, org_id)
         phone_number_id = phone_number_id.strip()
         if not phone_number_id.isdigit():

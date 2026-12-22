@@ -1,18 +1,18 @@
 # Operations runbook
 
-How to watch LedgerPilot in production, and what to do when something goes wrong (plan §11: monitoring, recovery procedures). Each procedure says who can do it: an **operator** (has the servers and the database) or an **owner** (of an organisation, in the app).
+How to watch LedgerPilot in production, and what to do when something goes wrong (plan §11: monitoring, recovery procedures). Production runs on Render free with Supabase ([setup.md](setup.md) Part B). Each procedure says who can do it: an **operator** (has the Render and Supabase accounts) or an **owner** (of an organisation, in the app).
 
 ## What to watch
 
 | Signal | Where | Healthy | Alert when |
 |---|---|---|---|
 | API is up | `GET /api/v1/health` | 200 | not 200 for 1 minute |
-| API can serve (database and Redis reachable) | `GET /api/v1/health/ready` | 200 | 503; take the instance out of the load balancer (readiness probe) |
+| API can serve (database reachable) | `GET /api/v1/health/ready` | 200 | 503: check Supabase, and `DATABASE_URL` in Render |
 | Background work is flowing | `GET /api/v1/health/jobs` | 200, `"status": "ok"` | 503: a due job has waited over 10 minutes (workers down or overloaded) |
 | Errors | Sentry (if `SENTRY_DSN` is set), else logs at `ERROR` | none new | any new issue; jobs that "gave up" are errors |
-| Logs | stdout, JSON with `LOG_JSON=true` | — | search by `request_id` (also returned in `X-Request-ID` and in every error body) |
+| Logs | Render → **Logs** (JSON) | — | search by `request_id` (also returned in `X-Request-ID` and in every error body) |
 
-`/health/jobs` returns counts only (waiting, running, failed in 24 h, oldest wait), never anything about an organisation, so an external uptime monitor can poll it.
+`/health/jobs` returns counts only (waiting, running, failed in 24 h, oldest wait), never anything about an organisation, so an external uptime monitor can poll it. The cron-job.org ping on `/api/v1/health` also emails you when it fails, if you turn notifications on.
 
 In the app, managers see the same for their organisation under **Settings → Background work**: what is waiting, and what failed in the last 30 days with the reason and a **Retry** button.
 
@@ -37,10 +37,10 @@ These run in the job worker: in the API process when `JOBS_IN_PROCESS=true`, oth
 Operator equivalent: `UPDATE jobs SET status='QUEUED', attempts=0, run_after=now(), finished_at=NULL WHERE id=…`. The app's Retry does exactly this, and refuses if a run with the same dedupe key is already waiting.
 
 ### Workers are behind (`/health/jobs` 503)
-1. Check that the worker process (or API with `JOBS_IN_PROCESS=true`) is running and its logs show `job worker started`.
+1. Check that the service is awake (the cron-job.org ping is running) and the logs show `job worker started` after the last restart.
 2. Check the database is reachable (`/health/ready`).
 3. A job that crashed its worker is picked up again when its lease expires (20 minutes). On its last attempt it is marked failed instead of looping.
-4. Scale workers horizontally (Postgres required for more than one process: they share write locks through it, D-012).
+4. Sustained load: move to a paid Render plan, or run a separate worker (`python -m app.worker`) and set `REDIS_URL` (D-038).
 
 ### Someone changed the spreadsheet by hand and broke it
 1. **Owner or admin:** Settings → Spreadsheet check → **Check now**. The table lists each problem with its tab and row. Typical causes are a deleted customer, an edited total, or a row typed in by hand.
@@ -70,8 +70,8 @@ To undo a restore, restore the "before restore" backup.
 ### Back up and restore the platform database
 The database holds users, sessions, memberships, encrypted tokens, jobs, backups and integrity reports. Business records are in Sheets.
 
-- **Postgres on the pilot server ([deployment.md](deployment.md)):** the `db-backup` service dumps nightly at 02:30 UTC and keeps 14. `deploy.sh` adds one before every migration. List the dumps with `deploy/scripts/restore-db.sh`. Restore with `deploy/scripts/restore-db.sh ledgerpilot-<stamp>.dump`: it asks you to type RESTORE, stops the API and workers, restores, migrates and starts them again. Copy the dumps off the server daily (deployment.md §8).
-- **Managed Postgres:** use the provider's automated backups with point-in-time recovery (daily at least, keep 7 to 30 days). Manual backup: `pg_dump -Fc "$DATABASE_URL" > ledgerpilot-$(date +%F).dump`. Restore: `pg_restore -d "$DATABASE_URL" --clean ledgerpilot-….dump`, then `uv run alembic upgrade head`.
+- **Supabase Free (production)** has no automatic backups. Export monthly from your machine: `pg_dump '<Supabase URI>' -Fc -f ledgerpilot-$(date +%F).dump`. Restore into an empty database: `pg_restore -d '<URI>' --no-owner ledgerpilot-….dump`, then `uv run alembic upgrade head`.
+- **Paid managed Postgres:** use the provider's automated backups with point-in-time recovery (daily at least, keep 7 to 30 days). Manual backup: `pg_dump -Fc "$DATABASE_URL" > ledgerpilot-$(date +%F).dump`. Restore: `pg_restore -d "$DATABASE_URL" --clean ledgerpilot-….dump`, then `uv run alembic upgrade head`.
 - **SQLite (single machine):** `sqlite3 ledgerpilot.db ".backup 'ledgerpilot-$(date +%F).db'"` while running, or copy the file while stopped.
 - Backups contain encrypted tokens. Keep them as safe as the database, and keep `TOKEN_ENCRYPTION_KEYS` **separately**: a backup can't be decrypted without them, and the keys are useless without the backup.
 - After restoring an old database: sessions created since are gone (people sign in again); connections made since need reconnecting.
@@ -100,18 +100,18 @@ Symptoms: "Google access has expired", jobs failing with `google_reauth_required
 ### Xero access stopped working
 The connection shows **Needs attention**, and syncing stops (nothing is lost; records wait). The owner presses **Reconnect** in Integrations → Accounting software. Retry failed records in the sync log.
 
-### Redis is down
-Rate limits stop counting and requests are let through ("rate limiter unavailable" warnings in the logs). Readiness reports `redis` failing. Nothing else depends on Redis. Restart it with `docker compose restart redis`; it keeps no data.
+### The service is down or keeps restarting
+1. Render → **Events** and **Logs**. A failed migration or a missing environment variable stops the container at start.
+2. Memory over 512 MB ("out of memory" in Events): Render restarts the service. Very large documents processed together can cause it.
+3. A bad deploy: Render → **Events** → an earlier deploy → **Rollback**.
+4. Spreadsheets and documents are in the customers' Drives and are not affected.
 
-### The whole server is lost
-1. Create a new server and point DNS at it (deployment.md §1–2). The certificates are issued again on their own.
-2. Clone the code, restore `deploy/.env` and `deploy/backend.env` from your password manager, then `./deploy.sh`.
-3. Copy the newest off-server dump into the `db-backups` volume and run `deploy/scripts/restore-db.sh <file>`.
-4. Spreadsheets and documents are in the customers' Drives and are not affected. Sessions made after the dump are gone, so people sign in again.
+### Supabase is lost or paused
+A free project pauses after a week without activity (the ping prevents that); resume it in Supabase. If the project is gone: create a new one ([setup.md](setup.md) B3), restore the newest export, and set the new `DATABASE_URL` in Render. Sessions made after the export are gone, so people sign in again; connections made since need reconnecting.
 
 ## Incident checklist
 1. Note the time, the symptom and the request IDs.
 2. Check `/health`, `/health/ready`, `/health/jobs` and the error tracker.
-3. Contain: stop the worker if jobs are doing harm (`JOBS_IN_PROCESS=false` and stop `app.worker`). Requests still work, and jobs wait.
+3. Contain: if jobs are doing harm, set `JOBS_IN_PROCESS=false` in Render. Requests still work, and jobs wait.
 4. Fix, then retry the failed jobs.
-5. Write it up in [worklog.md](worklog.md): cause, impact, fix, and what prevents it next time.
+5. Write it up (cause, impact, fix, and what prevents it next time) in the commit or issue that fixes it.

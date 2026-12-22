@@ -46,8 +46,10 @@ finance/
 │       │   ├── organization/, integrations/, channels/, copilot/   feature components shared by several routes
 │       │   └── system/      app-wide widgets (API status)
 │       └── lib/             navigation config, API client modules, helpers
-├── docs/                    plan, progress, decisions, this file
-├── docker-compose.yml       production-like stack
+├── deploy/render/           production image (app + API in one container)
+├── docs/                    plan, progress, setup, decisions, this file
+├── render.yaml              Render Blueprint (production)
+├── docker-compose.yml       local stack in Docker (Postgres, Redis, worker)
 └── docker-compose.dev.yml   hot-reload override
 ```
 
@@ -285,21 +287,20 @@ app/services/maintenance/
 ## Deployment and pilot (Phase 12)
 
 ```text
-deploy/
-  compose.yml               caddy, frontend, api, worker, postgres, redis, db-backup, migrate (one-off)
-  Caddyfile                 app.DOMAIN → frontend:3000, api.DOMAIN → api:8000, automatic HTTPS
-  deploy.sh                 build → back up DB → migrate → start → wait for readiness
-  scripts/db-backup-loop.sh nightly pg_dump (and `once`)
-  scripts/restore-db.sh     list or restore a dump
-  .env.example, backend.env.example
+render.yaml                 one free Render web service (D-042)
+deploy/render/
+  Dockerfile                web build (Next standalone) + API venv in one image
+  start.sh                  migrations → API on 127.0.0.1:8000 → Next.js on $PORT; stops if either stops
+frontend/src/app/api/v1/[...path]/route.ts   forwards /api/v1/* to the API (D-041)
 .github/workflows/ci.yml    tests (SQLite, Postgres), frontend checks, audit, image builds
 app/services/pilot.py       FeedbackService, recent_feedback, usage_report (platform DB only)
 app/api/routes/feedback.py  POST /organizations/{id}/feedback
 ```
 
-- `REDIS_URL` switches rate limits to Redis and adds `redis` to the readiness checks.
+- `APP_URL` (defaults to Render's `RENDER_EXTERNAL_URL` in the container) derives every public address.
+- `REDIS_URL`, when set, switches rate limits to Redis and adds `redis` to the readiness checks (D-038).
 - Migration 0008: `feedback` table, `users.last_seen_at` (written with the session touch, at most every 5 minutes).
-- See D-038 (deployment) and D-039 (feedback).
+- See D-039 (feedback), D-041 (forwarding), D-042 (hosting). Setup: [setup.md](setup.md).
 
 ## Errors
 

@@ -128,7 +128,7 @@ class AccountingSetup:
 
     async def start(self, user: User, org_id: uuid.UUID, next_path: str) -> str:
         if not self._settings.xero_enabled:
-            raise ConflictError("Xero is not configured on this server (see docs/setup/xero.md).")
+            raise ConflictError("Xero is not configured on this server (see docs/setup.md).")
         await self._manager(user, org_id)
         state = self._signer.dumps(
             {"o": str(org_id), "u": str(user.id), "n": next_path, "r": secrets.token_hex(8)}

@@ -21,7 +21,7 @@ const MESSAGES: Record<string, string> = {
   xero_denied: "Connecting Xero was cancelled.",
   xero_state: "The Xero connect link expired. Please try again.",
   xero_failed: "Xero didn't complete the connection. Please try again.",
-  xero_conflict: "Xero is not configured on the server yet. See docs/setup/xero.md.",
+  xero_conflict: "Xero is not configured on the server yet. See docs/setup.md.",
   xero_permission_denied: "Only owners and admins can connect accounting software.",
   accounting_tenant_in_use:
     "That Xero organisation is already connected to another LedgerPilot organisation.",

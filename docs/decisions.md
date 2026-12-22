@@ -1,6 +1,6 @@
 # Decision log
 
-Short records of choices that shape the codebase. Newest last. Never delete an entry: if a decision is reversed, add a new one that supersedes it.
+Short records of choices that shape the codebase, newest last. Each entry describes how things work **now**: a reversed decision is rewritten or removed, and git history keeps the old text. Numbers never change, because the code refers to them. Missing numbers (D-006, D-007, D-040) were retired.
 
 Format: **context** (why a choice was needed) · **decision** · **alternatives** · **consequences**.
 
@@ -38,18 +38,6 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Decision:** Services raise `AppError` subclasses (`NotFoundError`, `ConflictError`, …), never `HTTPException`. One set of handlers turns them into `{"error": {code, message, details, request_id}}`. Unexpected errors return a generic 500 and are logged with the request ID.
 - **Consequences:** Services are usable from workers (Celery) where HTTP does not exist. The frontend handles one error shape (`ApiError` in `src/lib/api/client.ts`).
 
-### D-006 · Redis and Celery deferred until first needed — 2026-12-17
-
-- **Context:** The plan lists both. Nothing in Phase 1–2 uses them.
-- **Decision:** Not added to compose yet. Add in Phase 3 (serialised writes per organisation, retries).
-- **Consequences:** Fewer moving parts until they earn their place.
-
-### D-007 · Browser calls the API directly (CORS) — revisit in Phase 2 — 2026-12-17 · *superseded by D-010*
-
-- **Context:** Sessions in Phase 2 will likely use HTTP-only cookies. Cookies are simplest when frontend and API share a site.
-- **Decision (provisional):** For now the browser calls `NEXT_PUBLIC_API_URL` directly with CORS + credentials. In Phase 2, choose between (a) serving the API under the same domain via a reverse proxy at `/api`, or (b) a Next.js route-handler proxy.
-- **Consequences:** `NEXT_PUBLIC_API_URL` is baked in at build time; production images are built per environment.
-
 ### D-008 · Visual language — 2026-12-17 · *typeface superseded by D-017*
 
 - **Decision:** Black-dominant dark theme, single orange accent (`#ff6a00`), Special Elite typeface everywhere, square corners (Tailwind radius scale removed), 1px hairline borders, no shadows or gradients. Details in [design-system.md](design-system.md).
@@ -61,9 +49,9 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Alternatives:** A "master" spreadsheet (no constraints, no encryption story, slow); an external auth provider (adds a vendor, still needs tenant → spreadsheet mapping).
 - **Consequences:** One more service in production (managed Postgres). It also gives Phase 3 a natural home for idempotency keys and per-organisation write locks, and makes the eventual Sheets → Postgres move (plan §11) incremental. Platform services use SQLAlchemy directly; the `Repository[T]` protocol remains the seam for business records.
 
-### D-010 · Server-side sessions in an HTTP-only cookie (resolves D-007) — 2026-12-17
+### D-010 · Server-side sessions in an HTTP-only cookie — 2026-12-17
 
-- **Decision:** After Google sign-in the backend creates a session row and sets `lp_session` (random token; only its SHA-256 is stored), `HttpOnly`, `SameSite=Lax`, `Secure` in production, 14-day expiry. The browser calls the API directly with `credentials: "include"`. Frontend and API must be **same-site** (e.g. `app.example.com` + `api.example.com`, with `COOKIE_DOMAIN=.example.com`); `localhost:3000` + `localhost:8000` already are.
+- **Decision:** After Google sign-in the backend creates a session row and sets `lp_session` (random token; only its SHA-256 is stored), `HttpOnly`, `SameSite=Lax`, `Secure` in production, 14-day expiry. Locally the browser calls the API at `localhost:8000` with `credentials: "include"` (same site as `localhost:3000`). In production the browser talks to one origin and the web app forwards `/api/v1` (D-041), so the cookie is host-only.
 - **Alternatives:** JWTs in localStorage (readable by any injected script, cannot be revoked); a Next.js proxy for all API calls (extra hop, more code).
 - **Consequences:** Sign-out and revocation are immediate. CSRF is handled by `SameSite=Lax` plus an Origin check on state-changing requests (`OriginCheckMiddleware`). The frontend's `proxy.ts` only checks the cookie *exists* (to avoid flashing protected pages); the backend decides validity.
 
@@ -80,9 +68,9 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 ### D-013 · No Redis yet: per-organisation write locks in Postgres; Celery deferred — 2026-12-17
 
 - **Context:** The Sheets API has no transactions. Two writers appending to or rewriting the same tab can interleave, and version checks need a read-then-write that nothing else interrupts.
-- **Decision:** All spreadsheet writes for one organisation are serialised by a `WriteLock` (`storage/locks.py`). In Postgres this is a session-level advisory lock (`pg_try_advisory_lock`, polled with a timeout) so it works across processes and containers; with SQLite (local dev, single process) an in-process `asyncio.Lock` per organisation. Idempotency keys live in the platform DB (`idempotency_keys`, migration `0002`). Redis and Celery are not added until background jobs need them (Phase 5).
+- **Decision:** All spreadsheet writes for one organisation are serialised by a `WriteLock` (`storage/locks.py`). In Postgres this is a session-level advisory lock (`pg_try_advisory_lock`, polled with a timeout) so it works across processes and containers; with SQLite (local dev, single process) an in-process `asyncio.Lock` per organisation. Idempotency keys live in the platform DB (`idempotency_keys`, migration `0002`). Background jobs use a Postgres table, not Celery (D-023).
 - **Alternatives:** Redis locks now (an extra service with nothing else to do yet); no locking (lost updates under concurrent writes).
-- **Consequences:** Writes for one organisation are sequential, which matches Sheets' own per-spreadsheet quota anyway. The Postgres path is not covered by the automated tests (they use SQLite) and must be checked when Docker runs.
+- **Consequences:** Writes for one organisation are sequential, which matches Sheets' own per-spreadsheet quota anyway. CI runs the whole suite on Postgres too. The advisory lock needs a session-mode connection: on Supabase, the session pooler (D-042).
 
 ### D-014 · Cell values are written as plain text and read unformatted — 2026-12-17
 
@@ -245,7 +233,7 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
   5. **Sessions.** Signed out after `SESSION_IDLE_HOURS` (72) without use, besides the 14-day lifetime. `last_seen_at` is written at most every 5 minutes. People can see their signed-in devices, end one, or sign out everywhere else.
 - **Why:** One guard in one place can't be forgotten by a new route, and the generated test catches it if it is. Limits are cheap and stop the costly paths (AI calls, Drive copies) from being abused.
 - **Alternatives:** A Redis rate limiter (shared across instances, but one more service to run; worth it when there are several API instances); a WAF (outside the code, still advisable in production).
-- **Consequences:** With N API instances the effective limit is N times higher. The frontend CSP still needs `'unsafe-inline'` for Next.js's inline scripts.
+- **Consequences:** With several API instances, set `REDIS_URL` to share the counts (D-038); production runs one instance, where memory is exact. The frontend CSP still needs `'unsafe-inline'` for Next.js's inline scripts.
 
 ### D-035 · Logs are redacted; error monitoring is optional Sentry with no personal data — 2026-12-21
 
@@ -274,13 +262,12 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Why:** Checks that only report are safe to run unattended; fixing is a person's decision. A database constraint is the only check that holds under concurrency and across processes.
 - **Consequences:** Partial indexes are supported by SQLite and Postgres (the two supported databases). A check reads every tab once a day per organisation.
 
-### D-038 · Pilot deployment: one server with Docker Compose and Caddy; Redis for shared rate limits — 2026-12-22
+### D-038 · Optional Redis for shared rate limits; CI on every push — 2026-12-22
 
-- **Context:** Plan §12: containerise, deploy the API, frontend and workers, configure HTTPS, domain, Redis, logging and monitoring. The pilot is 3–5 companies. The owner chose one server over Cloud Run or a PaaS.
-- **Decision:** `deploy/compose.yml` runs Caddy (the only public service, automatic Let's Encrypt), the frontend, the API, a worker service, Postgres, Redis and a `db-backup` service (nightly `pg_dump`, 14 kept). A one-off `migrate` service runs before the API and workers. `deploy.sh` builds, backs up the database, migrates, starts and waits for readiness. Addresses come from one `DOMAIN` value (`app.` and `api.` subdomains). Redis holds the rate-limit counters (`REDIS_URL`, an atomic Lua sliding window), so limits hold across API instances. If Redis is down, requests are allowed and a warning is logged, rather than locking everyone out of sign-in. Redis also joins the readiness check. CI (GitHub Actions) runs the backend tests on SQLite and on Postgres, the frontend checks, a dependency audit and both image builds.
-- **Why:** One server is the cheapest setup that is still reproducible (everything in the repo) and easy to move: the same images run behind a load balancer later. Caddy removes certificate work. Jobs and locks already live in Postgres (D-013, D-023), so Redis has one job and needs no persistence.
-- **Alternatives:** Cloud Run with Cloud SQL and Memorystore (managed, but about $60 a month minimum before any traffic); Render or Railway (least work, vendor-specific config); Kubernetes (far beyond the pilot's needs); Celery on Redis for jobs (the Postgres queue already does what is needed, D-023).
-- **Consequences:** One server is a single point of failure. Recovery means a new server, `./deploy.sh` and a database restore, guided by uptime alerts. Deploys interrupt requests for a few seconds. Images are built on the server: no registry, and the server needs about 2 GB of memory to build the frontend.
+- **Context:** In-memory rate limits (D-034) count per process, so several API instances multiply the limit.
+- **Decision:** When `REDIS_URL` is set, rate limits use Redis (an atomic Lua sliding window) and Redis joins the readiness check. If Redis is down, requests are allowed and a warning is logged, rather than locking everyone out of sign-in. Unset, counts stay in memory. The local Docker stack (`docker-compose.yml`) sets it; production on Render free (one instance, D-042) doesn't need it. CI (GitHub Actions) runs the backend tests on SQLite and on Postgres, the frontend checks, a dependency audit and the image builds.
+- **Alternatives:** Redis always (an extra service for one instance); a one-server Docker Compose deployment with Caddy (built first, then dropped for the free hosting in D-042; it is in git history).
+- **Consequences:** Scaling to several API instances is setting `REDIS_URL`; jobs and locks already share Postgres (D-013, D-023).
 
 ### D-039 · Pilot feedback in the app, read by the operator from the command line — 2026-12-22
 
@@ -288,50 +275,26 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Decision:** "Send feedback" at the foot of the sidebar opens a dialog with a kind (Problem, AI got it wrong, Idea, Other) and a message. The current path (no query string) is attached. `POST /organizations/{id}/feedback` stores it in the `feedback` table (any member, 10 a minute). The operator reads it with `python -m app.cli feedback [days]`. `python -m app.cli pilot-report [days]` counts organisations, active people (`users.last_seen_at`), finished and failed background work by kind, and feedback by kind. Both read only the platform database.
 - **Why:** In-app feedback carries context (who, which organisation, which page). The command line needs no admin interface, so there is no new privileged role to secure. Messages may quote financial details, so they are never logged or sent to third parties.
 - **Alternatives:** An external form or chat widget (a third party sees customer messages, and a script is needed on every page); an admin screen in the app (a new privileged role); e-mail (no context, easy to lose).
-- **Consequences:** Only someone with server access reads feedback. Replies go by e-mail or the weekly call. The report doesn't measure extraction accuracy directly (corrections happen in the sheet-backed review); the pilot measures it with feedback and month-end reconciliation ([launch.md](launch.md)).
+- **Consequences:** Only someone with the database URL reads feedback (on Render free, from their own machine against Supabase). Replies go by e-mail or a call. The report doesn't measure extraction accuracy directly; the pilot measures it with feedback and month-end reconciliation.
 
-### D-040 · Production on Vercel (frontend) and Render (API, Postgres, Key Value) — 2026-12-22 — *superseded by D-041*
+### D-041 · The web app forwards the API, so production has one origin — 2026-12-22
 
-- **Context:** After D-038, the owner chose managed platforms over running a server: Vercel for the Next.js frontend and Render for the backend. The repository is on GitHub, and CI passes.
+- **Context:** Without a domain, the app and the API on `*.onrender.com` would be two different sites to a browser (`onrender.com` is on the Public Suffix List). That breaks the session cookie and needs CORS.
 - **Decision:**
-  - `render.yaml` defines one Docker web service in Singapore. It runs the API and the background jobs together (`JOBS_IN_PROCESS=true`).
-  - Migrations run as the pre-deploy command.
-  - The health check is `/api/v1/health`.
-  - Render deploys only after GitHub CI passes (`autoDeployTrigger: checksPass`).
-  - Render Postgres 17 and a free Key Value instance (rate limits) are internal only.
-  - `SECRET_KEY` is generated by Render. The encryption key, addresses and provider secrets are asked for once (`sync: false`).
-  - The app maps Render's `postgresql://` URL to asyncpg.
-  - Vercel builds `frontend/`, runs server code in `sin1`, and gets `NEXT_PUBLIC_API_URL` at build time.
-  - Both sites must be subdomains of one owned domain (`app.` on Vercel, `api.` on Render), because the session cookie is shared through `COOKIE_DOMAIN`.
-- **Why:** No server to patch, managed database backups, deploys from git, and per-service rollback. One web service with jobs in-process is enough for the pilot and halves the Render bill. A separate worker is a short addition when needed. The same Docker image as D-038 is used, so the one-server path stays available.
-- **Alternatives:** Vercel rewrites proxying `/api` to Render under one Vercel domain. That avoids the custom-domain requirement, but adds a hop, OAuth and webhooks would have to go through Vercel, and Vercel's request-size limits would affect uploads. Also considered: everything on Render (a Node service for the frontend); the frontend on Render as a static site (not possible: the app needs Next.js server features).
-- **Consequences:** Preview deployments on `*.vercel.app` can't sign in. Costs are per service (the smallest paid web service and database, plus Vercel). The `db-backup` service and `deploy.sh` (D-038) aren't used here; Render's database backups replace them. Plan names were left out of the blueprint, so Render applies its defaults; check them on the first apply.
-
-### D-041 · Everything on Render without a domain: the app forwards the API — 2026-12-22 — *hosting superseded by D-042; the forwarding stays*
-
-- **Context:** The owner wants to deploy everything on Render and doesn't want to buy a domain. On `*.onrender.com`, the app and the API would be two different sites to a browser. That breaks the shared sign-in cookie (D-040 needed a custom domain for this reason).
-- **Decision:**
-  - **Two Render web services**, `ledgerpilot-app` (the Next.js Docker image) and `ledgerpilot-api` (API with jobs in-process, pre-deploy migrations), plus Postgres 17 and a free Key Value, all in Singapore. `render.yaml` defines them.
-  - **The browser only talks to the app.** A route handler (`src/app/api/v1/[...path]/route.ts`) forwards every `/api/v1/*` request to the API over Render's private network (`API_INTERNAL_HOSTPORT`). It streams bodies, passes through redirects and every `Set-Cookie`, and drops connection-level headers. The frontend image defaults to `NEXT_PUBLIC_API_URL=/api/v1`. The frontend's security headers skip `/api`, so the API's own headers apply.
-  - **One address setting.** The backend derives `FRONTEND_URL`, `CORS_ORIGINS`, `PUBLIC_API_URL` and `GOOGLE_REDIRECT_URI` from one `APP_URL`, the app's address. Google, Slack, WhatsApp and Xero all use that address.
-  - **Vercel is dropped.**
-- **Why:** Same-origin removes the cookie and CORS problems without a domain. Forwarding in our own Next.js server (not a platform rewrite) has no platform body or time limits we don't control, and works the same locally in Docker. A domain can be added later by changing `APP_URL`.
-- **Alternatives:**
-  - The API serving the frontend's static export: not possible, since the app needs the Next.js server.
-  - Both in one container behind a small proxy: one service, but two processes in it and an unusual image.
-  - Vercel rewrites (D-040's alternative): platform limits on body size and time.
+  - **The browser only talks to the app.** A route handler (`src/app/api/v1/[...path]/route.ts`) forwards every `/api/v1/*` request to the API (`API_INTERNAL_URL`, in production `127.0.0.1:8000` in the same container, D-042). It streams bodies, passes through redirects and every `Set-Cookie`, and drops connection-level headers. The frontend image defaults to `NEXT_PUBLIC_API_URL=/api/v1`. The frontend's security headers skip `/api`, so the API's own headers apply.
+  - **One address setting.** The backend derives `FRONTEND_URL`, `CORS_ORIGINS`, `PUBLIC_API_URL` and `GOOGLE_REDIRECT_URI` from one `APP_URL`. Google, Slack, WhatsApp and Xero all use that address.
+- **Why:** Same-origin removes the cookie and CORS problems without a domain. Forwarding in our own Next.js server has no platform body or time limits, and works the same locally in Docker. A domain can be added later by changing `APP_URL`.
+- **Alternatives:** The API serving a static export of the frontend (not possible: the app needs the Next.js server); a platform rewrite such as Vercel's (body-size and time limits).
 - **Consequences:**
-  - Every API call makes one extra hop inside Render's network (a few milliseconds).
-  - If the app is down, the API can't be reached from browsers. Webhooks also go through the app.
-  - Node's fetch refuses `Expect: 100-continue`, which some clients send for uploads over 1 MB, so the proxy drops it. That bug was found while testing with the production image.
-  - When a request is refused without its body being read, the proxy reports "too large" for bodies over 1 MB.
-  - Preview deployments are not configured.
+  - If the web app is down, the API can't be reached from browsers. Webhooks also go through the app.
+  - Node's fetch refuses `Expect: 100-continue`, which some clients send for uploads over 1 MB, so the forwarder drops it.
+  - When a request is refused without its body being read, the forwarder reports "too large" for bodies over 1 MB.
 
 ### D-042 · Free hosting with no card: one Render free service, Supabase Postgres, a pinger — 2026-12-22
 
-- **Context:** The owner's card was declined, so paid Render plans (D-041) aren't possible. Everything must run on free plans that don't ask for a card.
+- **Context:** The owner's card was declined, so paid hosting isn't possible. Everything must run on free plans that don't ask for a card.
 - **Decision:**
-  - **One free Render web service** builds `deploy/render/Dockerfile`, which holds the Next.js app and the API. `start.sh` runs the migrations, starts the API on `127.0.0.1:8000` and Next.js on `$PORT`, and ends the container if either process stops. The D-041 forwarding route now forwards to localhost.
+  - **One free Render web service** builds `deploy/render/Dockerfile`, which holds the Next.js app and the API. `start.sh` runs the migrations, starts the API on `127.0.0.1:8000` and Next.js on `$PORT`, and ends the container if either process stops. The web app forwards `/api/v1` to it on localhost (D-041).
   - **No addresses to configure.** `APP_URL` defaults to Render's `RENDER_EXTERNAL_URL`. `FORWARDED_ALLOW_IPS=127.0.0.1`, so only the web app can set the client address.
   - **The database is Supabase Free**, through its session pooler. That route is IPv4, which Render needs, and keeps sessions, which the advisory write lock needs. The app strips `channel_binding` from hosted URLs and maps `sslmode`.
   - **Region: Render Frankfurt, Supabase Ireland (`eu-west-1`).** Every page makes several database queries, so the two must be close (about 25 ms apart).
@@ -351,4 +314,4 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
   - No shell on the free plan: operator commands run locally against the Supabase URL.
   - No automatic database backups on Supabase Free: export monthly.
   - A second free service in the same Render account would run out the hours.
-  - Moving to paid plans later is a one-line change, or the D-041 two-service setup.
+  - Moving to a paid plan later is a one-line change in `render.yaml`.

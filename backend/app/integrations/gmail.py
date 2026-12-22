@@ -1,7 +1,7 @@
 """Gmail API (read-only) on behalf of the user who connected the mailbox.
 
 Scope: gmail.readonly, a restricted scope (Google verification is needed before
-other people's mailboxes can be connected in production; see docs/setup/gmail.md).
+other people's mailboxes can be connected in production; see docs/setup.md, B10).
 """
 
 import base64

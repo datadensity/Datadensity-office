@@ -81,8 +81,62 @@ npx tsc --noEmit && npm run lint && npm run build
 | Housekeeping | `test_maintenance.py` |
 | Migrations apply to an empty database | `test_migrations.py` |
 
-## Not covered yet
-- **Real provider APIs.** Google, Slack, Meta, Xero and Claude are faked. Each has a setup guide in [setup/](setup/), and the owner's first connection is the live test.
-- **Frontend unit or browser tests.** The frontend is checked by the type checker, the linter and the production build. Browser end-to-end tests (e.g. Playwright against the fakes) are a Phase 12 candidate.
-- **The deployment itself** is checked by hand (production-readiness.md lists what was run). CI builds both images.
-- **Load tests.** The Sheets API quota (per user per minute) is the expected limit, before the server.
+## Not covered by automated tests
+- **Real provider APIs.** Google, Slack, Meta, Xero and Claude are faked. The manual checklist below is the live test.
+- **Frontend unit or browser tests.** The frontend is checked by the type checker, the linter and the production build.
+- **The deployment.** CI builds the Render image; the running service is checked with the manual checklist.
+- **Load.** The Sheets API quota (per user per minute) is the expected limit, before the server.
+
+## Manual checklist
+
+Run it locally after [setup.md](setup.md) Part A, and again on production after Part B. Tick each line only when you saw the result. Note anything that fails with the time and, if shown, the reference (request ID); `uv run` logs locally, Render → **Logs** on production.
+
+**1. Sign-in and organisation**
+- [ ] Sign in with Google → onboarding opens.
+- [ ] Create the organisation (currency, time zone).
+- [ ] Connect Google Drive (tick the Drive permission) → connected.
+- [ ] Create the spreadsheet → **Ready**. In Drive: folder "LedgerPilot — {name}" with "LedgerPilot Finance DB" and its tabs.
+
+**2. Records**
+- [ ] Contacts: add a customer and a vendor. Add the same customer again → duplicate warning.
+- [ ] Invoices: create one with two lines and tax → totals match a calculator. The row appears in the Invoices tab.
+- [ ] Approve it, mark it sent, record a part payment, then the rest → status Paid.
+- [ ] Expenses: create one for the vendor → approve → mark paid.
+- [ ] AuditLog tab has a row for each change.
+
+**3. Documents and AI**
+- [ ] Documents: upload a real PDF bill → status moves to "needs review" within a minute.
+- [ ] The document page shows the extracted fields; uncertain fields are marked.
+- [ ] Create the expense from it → the expense links to the document and back.
+- [ ] Upload the same file again → refused as a duplicate.
+- [ ] Upload a photo of a receipt (JPEG/PNG).
+
+**4. Copilot**
+- [ ] "Create an invoice for <customer> for 5,000 plus 18% GST due in 15 days" → a draft card with the right totals → Confirm → the invoice exists.
+- [ ] "Record 450 for an Uber ride today, paid" → expense draft.
+- [ ] "What is overdue?" and "How much do we owe vendors?" → answers that match the records.
+
+**5. Approvals and team**
+- [ ] Settings → Approvals: turn self-approval off.
+- [ ] Invite a second Google account (a test user in Google Cloud) as admin → they sign in and join.
+- [ ] Submit a draft invoice → it appears in Approvals for the second person, not as approvable by you.
+- [ ] Reject with a reason → back to draft. Submit again, approve → applied.
+- [ ] Edit a submitted record's sheet row by hand, then approve → refused as outdated.
+
+**6. Channels**
+- [ ] Gmail: Integrations → Channels → Connect Gmail. Email yourself a PDF invoice → after **Check now** it is in Documents and the Inbox.
+- [ ] Production only, Slack: Add to Slack. DM the app a bill and "what is overdue?" → filed and answered. An approval request arrives as a DM with buttons; pressing Approve applies it.
+- [ ] Production only, WhatsApp: connect the number, link your own number in Settings → Your channels. Send a receipt photo and a question → filed and answered.
+
+**7. Xero** (if set up)
+- [ ] Connect Xero, check the accounts and tax rates, turn sync on.
+- [ ] Approve an invoice → it appears in Xero as a draft sales invoice with the same number. The Sync log shows it.
+- [ ] Cancel a synced draft → deleted in Xero.
+
+**8. Reliability**
+- [ ] Settings → Backups → Back up now → a dated copy in the Drive folder.
+- [ ] Restore it (owner) → the old sheet is renamed "(replaced …)", nothing lost.
+- [ ] Settings → Spreadsheet check → Check now → no problems. Change a total in the sheet by hand → the check reports it.
+- [ ] Settings → Background work shows no failed jobs.
+- [ ] Send feedback (bottom of the sidebar) → `uv run python -m app.cli feedback` shows it.
+- [ ] Settings → Signed-in devices: sign out everywhere else from a second browser.

@@ -1,4 +1,4 @@
-# Production-like stack on this machine (a server uses deploy/compose.yml).
+# The full stack in Docker on this machine (production is render.yaml).
 # For hot-reload development use:
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 #

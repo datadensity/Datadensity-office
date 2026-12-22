@@ -1,5 +1,5 @@
 # Render Blueprint: LedgerPilot on Render's free plan, no card and no domain (D-042).
-# Guide: docs/deployment-render.md. Render: New → Blueprint → this repository.
+# Guide: docs/setup.md, Part B. Render: New → Blueprint → this repository.
 #
 #   browser ──► https://<service>.onrender.com  (one container)
 #                 Next.js on $PORT ── /api/v1/* ──► API on 127.0.0.1:8000 (+ jobs)
@@ -28,8 +28,10 @@ services:
         value: "true"
       - key: JOBS_IN_PROCESS
         value: "true"
-      - key: GMAIL_ENABLED                   # restricted scope: off until Google verifies it
-        value: "false"
+      # Gmail's scope is restricted: only test users can connect a mailbox until
+      # Google verifies the app (docs/setup.md, B10). Set "false" to hide it.
+      - key: GMAIL_ENABLED
+        value: "true"
       # Supabase → Connect → "Session pooler" URI (IPv4; keeps sessions, which the
       # write lock needs). postgresql:// is mapped to asyncpg by the app.
       - key: DATABASE_URL

@@ -15,4 +15,3 @@
 **/.ruff_cache
 backend/tests
 docs
-deploy/*.env

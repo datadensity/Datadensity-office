@@ -80,7 +80,7 @@ def test_settings_load_from_environment(monkeypatch, tmp_path):
     assert s.cors_origins == ["http://localhost:3000", "https://app.example.com"]
     assert len(s.token_encryption_keys) == 2
     assert s.cookie_domain is None
-    # Empty values in an env file mean unset (deploy/backend.env.example leaves many empty).
+    # Empty values in an env file mean unset (Render and .env files often leave some empty).
     assert s.sentry_dsn is None and s.redis_url is None and s.anthropic_api_key is None
 
 

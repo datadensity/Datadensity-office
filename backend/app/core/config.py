@@ -110,7 +110,7 @@ class Settings(BaseSettings):
     jobs_in_process: bool = True
     job_poll_seconds: float = Field(default=2.0, gt=0)
 
-    # --- Communication channels (Phase 8; see docs/setup/) -----------------------------
+    # --- Communication channels (Phase 8; see docs/setup.md) --------------------------
     # Each channel is available only when its app credentials are set.
     # The public HTTPS address of this API, for Slack's redirect and the webhook
     # URLs shown in Settings (a tunnel such as ngrok locally).
@@ -124,7 +124,7 @@ class Settings(BaseSettings):
     whatsapp_verify_token: SecretStr = SecretStr("")
     whatsapp_graph_version: str = "v23.0"
 
-    # --- Accounting software (Phase 10; see docs/setup/xero.md) ------------------------
+    # --- Accounting software (Phase 10; see docs/setup.md) ----------------------------
     # Xero is available when its app credentials are set. The redirect URI to
     # register in Xero is {public_api_url}{api_prefix}/integrations/xero/callback
     # (Xero accepts http://localhost for development).

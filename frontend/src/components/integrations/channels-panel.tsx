@@ -28,10 +28,11 @@ const DESCRIPTION: Record<Channel, string> = {
     "Your WhatsApp Business number. Members send bills, photos and instructions; approvers can decide from WhatsApp.",
 };
 
-const SETUP_DOC: Record<Channel, string> = {
-  GMAIL: "docs/setup/gmail.md",
-  SLACK: "docs/setup/slack.md",
-  WHATSAPP: "docs/setup/whatsapp.md",
+/** Shown when the server can't offer a channel (see docs/setup.md). */
+const UNAVAILABLE: Record<Channel, string> = {
+  GMAIL: "Gmail is turned off on this server (GMAIL_ENABLED=false).",
+  SLACK: "The server has no Slack app credentials yet. See docs/setup.md (Slack).",
+  WHATSAPP: "The server has no WhatsApp app credentials yet. See docs/setup.md (WhatsApp).",
 };
 
 interface ChannelsPanelProps {
@@ -250,7 +251,7 @@ function ChannelRow({
               ? [connection.display_name, detail].filter(Boolean).join(" · ")
               : available
                 ? DESCRIPTION[channel]
-                : `The server has no ${CHANNEL_LABEL[channel]} app credentials yet. See ${SETUP_DOC[channel]}.`}
+                : UNAVAILABLE[channel]}
           </span>
           {connection?.last_error && (
             <span className="text-[12px] text-negative">{connection.last_error}</span>
