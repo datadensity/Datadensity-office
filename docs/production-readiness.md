@@ -37,7 +37,20 @@ What must be true before real businesses use LedgerPilot with their financial da
 - [x] CI: tests on SQLite and Postgres, frontend checks, dependency audit, image builds
 - [x] Dependency audit clean (2026-12-22): `pip-audit`, `npm audit --omit=dev`
 
-## Deploy (each environment)
+## Hosted on Render and Vercel (D-040)
+
+[deployment-render-vercel.md](deployment-render-vercel.md). Replaces the server items below when used.
+
+- [x] `render.yaml`: API with jobs, migrations before each deploy, deploy after CI passes, Postgres 17 and Key Value internal only
+- [x] Hosted Postgres URLs accepted (`postgresql://` → asyncpg, `sslmode` → `ssl`)
+- [x] `frontend/vercel.json`: server code in `sin1`
+- [ ] Domain: `api.` → Render custom domain, `app.` → Vercel domain
+- [ ] Render Blueprint applied with the prompted values; readiness `ok` for database and Redis
+- [ ] Vercel project (root `frontend`, `NEXT_PUBLIC_API_URL`) deployed
+- [ ] Production Google client published, with the API-domain redirect URI
+- [ ] Uptime monitor, Sentry, a Render database recovery tried once
+
+## Deploy on one server (each environment)
 
 - [ ] Server created and hardened; DNS for `app.` and `api.` pointing at it (deployment.md §1–2)
 - [ ] `deploy/.env` and `deploy/backend.env` filled; `SECRET_KEY` and `TOKEN_ENCRYPTION_KEYS` generated for this environment. The encryption key is also kept in a password manager, away from database backups

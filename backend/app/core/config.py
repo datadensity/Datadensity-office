@@ -136,6 +136,11 @@ class Settings(BaseSettings):
     def _csv(cls, value: object) -> object:
         return _split_csv(value)
 
+    @field_validator("database_url")
+    @classmethod
+    def _async_driver(cls, value: str) -> str:
+        return async_database_url(value)
+
     @field_validator("cookie_domain", "anthropic_api_key", mode="before")
     @classmethod
     def _empty_is_none(cls, value: object) -> object:
@@ -206,3 +211,15 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def async_database_url(url: str) -> str:
+    """Hosts such as Render hand out `postgresql://` (or `postgres://`) URLs;
+    the app needs the asyncpg driver, which spells `sslmode` as `ssl`."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+asyncpg://" + url[len(prefix) :]
+            break
+    if url.startswith("postgresql+asyncpg://"):
+        url = url.replace("?sslmode=", "?ssl=").replace("&sslmode=", "&ssl=")
+    return url

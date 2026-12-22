@@ -24,7 +24,7 @@ Status of every phase in [plan.md](plan.md). Legend: `[x]` done · `[~]` in prog
 ## Phase 1 — Project foundation and infrastructure
 
 **Repository and project setup**
-- [ ] Create the GitHub repository *(local git repository since Phase 12; not pushed yet)*
+- [x] Create the GitHub repository (pushed by the owner; CI passed)
 - [x] Initialise the Next.js frontend (Next 16.5, React 19, TypeScript, Tailwind 4)
 - [x] Initialise the FastAPI backend (Python 3.13, uv)
 - [x] Docker and Docker Compose (multi-stage images, prod-like compose + dev override)
@@ -54,7 +54,7 @@ Status of every phase in [plan.md](plan.md). Legend: `[x]` done · `[~]` in prog
 
 **Open items carried forward**
 - [x] Build and run both Docker images (Phase 12: both built; full stack run with Caddy)
-- [x] `git init` and first commit (Phase 12); push to GitHub still open
+- [x] `git init`, first commit and push (Phase 12)
 - [x] CI (lint, typecheck, tests on SQLite and Postgres, audit, image build): `.github/workflows/ci.yml`, runs once pushed
 
 ---
@@ -430,6 +430,12 @@ Status of every phase in [plan.md](plan.md). Legend: `[x]` done · `[~]` in prog
 - [ ] Production Google OAuth client and published consent screen (owner)
 - [ ] Server, `./deploy.sh`, uptime monitor, off-server dump copies, test restore (owner)
 
+**Hosting on Vercel and Render (owner's choice)** — guide: [deployment-render-vercel.md](deployment-render-vercel.md), D-040
+- [x] `render.yaml`: API with in-process jobs, pre-deploy migrations, deploy after CI, Postgres 17, Key Value; Singapore
+- [x] App accepts Render's `postgresql://` URL (mapped to asyncpg; `sslmode` → `ssl`), with a test
+- [x] `frontend/vercel.json` (region `sin1`)
+- [ ] Owner: domain; Render Blueprint applied; Vercel project; custom domains; production Google client
+
 **Pilot (plan §12)** — plan: [launch.md](launch.md)
 - [x] Launch criteria mapped to evidence (all built)
 - [x] In-app feedback ("Send feedback": Problem, AI got it wrong, Idea, Other) — D-039
@@ -447,6 +453,6 @@ Status of every phase in [plan.md](plan.md). Legend: `[x]` done · `[~]` in prog
 
 **Open**
 - [ ] Owner: buy a domain, create a server, production Google client; then [deployment.md](deployment.md)
-- [ ] Push to GitHub so CI runs (needs a repository URL)
+- [x] Pushed to GitHub; CI passed on the first commit
 - [ ] Gmail for customers needs Google's restricted-scope verification (CASA)
 - [ ] One server is a single point of failure (recovery procedure in operations.md)

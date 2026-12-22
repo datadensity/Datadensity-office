@@ -71,7 +71,7 @@ On Windows, any script that edits source files must read and write UTF-8 explici
 | `LOG_JSON` | `false` | `true` in production. |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated. Also the allow-list for the Origin check on writes. |
 | `FRONTEND_URL` | `http://localhost:3000` | Where OAuth callbacks send the browser. |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./ledgerpilot.db` | Postgres: `postgresql+asyncpg://user:pass@host:5432/db`. |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./ledgerpilot.db` | Postgres: `postgresql+asyncpg://user:pass@host:5432/db`. Plain `postgresql://` or `postgres://` URLs (Render) are switched to asyncpg, and `sslmode` becomes `ssl`. |
 | `SECRET_KEY` | — (required) | Signs the OAuth state cookie. `uv run python -m app.cli keys`. |
 | `TOKEN_ENCRYPTION_KEYS` | — (required) | Fernet keys, comma-separated. First encrypts, all decrypt. Rotate by prepending a new key; remove the old one only after re-encrypting. |
 | `SESSION_TTL_DAYS` | `14` | |
@@ -127,7 +127,7 @@ Every webhook is checked against its signature (Slack signing secret, Meta app s
 
 ## Deployment
 
-Production runs from [`deploy/`](../deploy/) on one server: Caddy (HTTPS), frontend, API, worker, Postgres, Redis and nightly database dumps. Step by step: [deployment.md](deployment.md). Going live and the pilot: [launch.md](launch.md). CI runs in GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) once the repository is pushed.
+Production: the frontend on Vercel, and the API with Postgres and Key Value on Render from [`render.yaml`](../render.yaml). Step by step: [deployment-render-vercel.md](deployment-render-vercel.md). The one-server alternative is [`deploy/`](../deploy/) ([deployment.md](deployment.md)). Going live and the pilot: [launch.md](launch.md). CI runs in GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) once the repository is pushed.
 
 ## Deployment shape
 

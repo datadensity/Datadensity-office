@@ -8,7 +8,8 @@ AI-powered finance operations copilot for startup founders. Invoices, bills and 
 |---|---|
 | [backend/](backend/) | FastAPI service (Python 3.13, uv) |
 | [frontend/](frontend/) | Next.js web app (TypeScript, Tailwind) |
-| [deploy/](deploy/) | Production on one server: Docker Compose, Caddy (HTTPS), backups |
+| [render.yaml](render.yaml) | Production backend on Render (API, Postgres, Key Value); the frontend deploys on Vercel |
+| [deploy/](deploy/) | Alternative: everything on one server (Docker Compose, Caddy) |
 | [docs/](docs/) | Plan, progress, decisions, architecture, design system, operations |
 
 ## Quick start
@@ -18,7 +19,7 @@ cd backend && cp .env.example .env && uv sync && uv run uvicorn app.main:create_
 cd frontend && cp .env.example .env.local && npm install && npm run dev
 ```
 
-Open http://localhost:3000. Docker, checks and environment variables: [docs/development.md](docs/development.md). Production: [docs/deployment.md](docs/deployment.md).
+Open http://localhost:3000. Docker, checks and environment variables: [docs/development.md](docs/development.md). Production: [docs/deployment-render-vercel.md](docs/deployment-render-vercel.md).
 
 ## Status
 

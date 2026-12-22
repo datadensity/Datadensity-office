@@ -246,3 +246,17 @@ def test_key_rotation_reencrypts_every_stored_token(client, google, db):
     assert after != before and old.decrypt(before) == TokenCipher([new_key]).decrypt(after)
     with pytest.raises(DecryptionError):
         old.decrypt(after)  # the old key alone no longer reads it: it can be removed
+
+
+def test_hosted_postgres_urls_use_the_async_driver():
+    from app.core.config import async_database_url
+
+    assert async_database_url("postgresql://u:p@h:5432/db") == "postgresql+asyncpg://u:p@h:5432/db"
+    assert async_database_url("postgres://u:p@h/db?sslmode=require") == (
+        "postgresql+asyncpg://u:p@h/db?ssl=require"
+    )
+    kept = "postgresql+asyncpg://u:p@h/db"
+    assert async_database_url(kept) == kept
+    assert async_database_url("sqlite+aiosqlite:///./x.db") == "sqlite+aiosqlite:///./x.db"
+    s = Settings(_env_file=None, environment=Environment.TEST, database_url="postgres://u@h/d")
+    assert s.database_url == "postgresql+asyncpg://u@h/d"

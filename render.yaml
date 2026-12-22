@@ -1,0 +1,77 @@
+# Render Blueprint for the LedgerPilot API (D-040). Guide: docs/deployment-render-vercel.md
+# The frontend runs on Vercel. Render: New → Blueprint → this repository.
+#
+# One web service runs the API and the background jobs (JOBS_IN_PROCESS=true),
+# with Render Postgres and a Key Value (Redis-compatible) store for rate limits.
+# Values marked `sync: false` are asked for once when the Blueprint is created.
+
+services:
+  - type: web
+    name: ledgerpilot-api
+    runtime: docker
+    region: singapore
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile   # the last stage (`prod`) is built
+    healthCheckPath: /api/v1/health
+    preDeployCommand: alembic upgrade head
+    autoDeployTrigger: checksPass           # deploy after GitHub CI passes
+    envVars:
+      - key: PORT                           # the image's uvicorn listens on 8000
+        value: "8000"
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_JSON
+        value: "true"
+      - key: JOBS_IN_PROCESS
+        value: "true"
+      - key: GMAIL_ENABLED                  # restricted scope: off until Google verifies it
+        value: "false"
+      - key: DATABASE_URL                   # postgresql:// is mapped to asyncpg by the app
+        fromDatabase:
+          name: ledgerpilot-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: ledgerpilot-redis
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      # Fernet key(s): `uv run python -m app.cli keys` on your machine. Keep a copy
+      # in a password manager; the database can't be read back without it.
+      - key: TOKEN_ENCRYPTION_KEYS
+        sync: false
+      # Addresses: app.<domain> is on Vercel, api.<domain> is this service.
+      - key: FRONTEND_URL                   # https://app.<domain>
+        sync: false
+      - key: CORS_ORIGINS                   # https://app.<domain>
+        sync: false
+      - key: PUBLIC_API_URL                 # https://api.<domain>
+        sync: false
+      - key: COOKIE_DOMAIN                  # .<domain>
+        sync: false
+      - key: GOOGLE_REDIRECT_URI            # https://api.<domain>/api/v1/auth/google/callback
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+
+  - type: keyvalue
+    name: ledgerpilot-redis
+    region: singapore
+    plan: free                              # rate-limit counters only; nothing to persist
+    maxmemoryPolicy: volatile-ttl
+    ipAllowList: []                         # reachable only from Render services
+
+databases:
+  - name: ledgerpilot-db
+    region: singapore
+    databaseName: ledgerpilot
+    user: ledgerpilot
+    postgresMajorVersion: "17"
+    ipAllowList: []                         # no access from outside Render
