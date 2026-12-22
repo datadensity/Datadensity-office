@@ -109,4 +109,5 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 - **Spreadsheet edits by hand** bypass LedgerPilot's validation. They are detected (row hashes, integrity check) but not prevented. Protected ranges warn editors.
 - **The owner's Google account is a single point of access**: the spreadsheet and Drive folder live there (D-011). Backups are in the same Drive. Download an `.xlsx` copy for an off-Google copy (Settings → Backups).
 - **WhatsApp numbers are linked without a confirmation code** (Phase 8 open item).
-- **No penetration test yet.** The dependency audit (`pip-audit`, `npm audit --omit=dev`) was clean on 2026-12-22 and runs in CI.
+- **No penetration test yet.** The dependency audit (`pip-audit`, `npm audit --omit=dev`) runs in CI.
+- **One audit exception:** GHSA-rr9w-vmjp-9cg9, a crash in Pillow's `ImageMath` divide and modulo on crafted TIFF images, with no fixed release yet (2026-12-22). Pillow comes in only as reportlab's image support for invoice PDFs (D-043); LedgerPilot never draws or parses an image with it, so the code path is unreachable. Remove the `--ignore-vuln` in `.github/workflows/ci.yml` once Pillow ships a fix.

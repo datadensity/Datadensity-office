@@ -10,7 +10,7 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 | 1 | Foundation | Yes | Yes (runs locally) |
 | 2 | Google sign-in, organisations | Yes | Yes, with the new `ledgerpilot-dev` client (2026-12-22) |
 | 3 | Google Sheets storage | Yes | Yes: spreadsheet created (2026-12-22) |
-| 4 | Finance records (customers, vendors, invoices, expenses) | Yes, plus invoice PDFs (D-043) | Records: yes, reported good (2026-12-22). Invoice PDF and invoice details: not yet |
+| 4 | Finance records (customers, vendors, invoices, expenses) | Yes, plus invoice PDFs (D-043) | Records and invoice PDF: yes (2026-12-22) |
 | 5 | Documents and AI reading | Yes | No |
 | 6 | AI copilot | Yes | No |
 | 7 | Approvals and team | Yes | No |

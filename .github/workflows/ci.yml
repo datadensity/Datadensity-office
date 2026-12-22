@@ -72,7 +72,11 @@ jobs:
         working-directory: backend
         run: |
           uv export --no-dev --frozen --no-hashes -o /tmp/requirements.txt
-          uvx pip-audit -r /tmp/requirements.txt --disable-pip --no-deps
+          # GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath divide crash, no fixed release yet): not
+          # reachable, Pillow is only reportlab's image support and no image is drawn or
+          # parsed (security.md). Remove once Pillow ships a fix.
+          uvx pip-audit -r /tmp/requirements.txt --disable-pip --no-deps \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - uses: actions/setup-node@v4
         with: { node-version: "24" }
       - name: npm packages
