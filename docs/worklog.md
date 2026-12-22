@@ -4,6 +4,31 @@ One entry per working session, newest first.
 
 ---
 
+## 2026-12-22 — Phase 12: everything on Render, no domain
+
+**Done**
+- The owner chose everything on Render, without a domain. D-041 replaces D-040, and Vercel is dropped (`frontend/vercel.json` removed; the guide is now `deployment-render.md`).
+- Frontend: `src/app/api/v1/[...path]/route.ts` forwards `/api/v1/*` to the API at run time. The image defaults to `NEXT_PUBLIC_API_URL=/api/v1`. The CSP accepts a relative API URL, and the frontend's security headers skip `/api`.
+- Backend: `APP_URL` derives every address.
+- `render.yaml`: `ledgerpilot-app` and `ledgerpilot-api` web services, Postgres, Key Value.
+
+**Found and fixed while testing the production image against the local API**
+- Uploads over 1 MB failed: clients send `Expect: 100-continue` and Node's fetch refuses it (`UND_ERR_NOT_SUPPORTED`). The proxy now drops that header; 3 MB and 12 MB bodies pass, and the API's own 413 comes back above the limit.
+- Forwarding failures are logged (`api forward failed`), with a clear 502 or 413 for the browser.
+
+**Verified**
+- Through the proxy:
+  - health checks;
+  - the Google sign-in redirect with its state cookie;
+  - 401 and 403 errors from the API;
+  - the API's own security headers;
+  - large uploads.
+- Backend tests, ruff, frontend typecheck, lint and build. The test container and image were removed.
+
+**Next:** the owner applies the Blueprint on Render and adds the Google redirect URI (deployment-render.md).
+
+---
+
 ## 2026-12-22 — Phase 12: Vercel and Render
 
 **Done**

@@ -2,7 +2,10 @@ import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV !== "production";
 // The API serves data and document files; nothing else is loaded from elsewhere.
-const api = new URL(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1").origin;
+// A relative NEXT_PUBLIC_API_URL ("/api/v1") means this app forwards to the API
+// (src/app/api/v1/[...path]/route.ts, D-041), so the API is the app's own origin.
+const apiSetting = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+const api = apiSetting.startsWith("/") ? "" : new URL(apiSetting).origin;
 
 // Scripts need 'unsafe-inline' for Next's inline bootstrap: nonces would make
 // every page dynamic (no prerendering). React escapes all output and the app
@@ -14,7 +17,7 @@ const contentSecurityPolicy = [
   `img-src 'self' data: blob: ${api}`,
   "font-src 'self'",
   `connect-src 'self' ${api}${dev ? " ws: wss:" : ""}`,
-  `frame-src ${api}`, // receipts and bills (PDF) are shown in an iframe
+  `frame-src 'self' ${api}`, // receipts and bills (PDF) are shown in an iframe
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -39,7 +42,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // Not on forwarded API responses: the API sets its own (a document file may be framed).
+    return [{ source: "/((?!api/).*)", headers: securityHeaders }];
   },
   turbopack: {
     rules: {

@@ -1,20 +1,39 @@
-# Render Blueprint for the LedgerPilot API (D-040). Guide: docs/deployment-render-vercel.md
-# The frontend runs on Vercel. Render: New → Blueprint → this repository.
+# Render Blueprint: all of LedgerPilot on Render, no domain needed (D-041).
+# Guide: docs/deployment-render.md. Render: New → Blueprint → this repository.
 #
-# One web service runs the API and the background jobs (JOBS_IN_PROCESS=true),
-# with Render Postgres and a Key Value (Redis-compatible) store for rate limits.
-# Values marked `sync: false` are asked for once when the Blueprint is created.
+#   browser ──► ledgerpilot-app (Next.js) ──private network──► ledgerpilot-api ──► Postgres
+#                 forwards /api/v1/*                             (API + jobs)   └─► Key Value
+#
+# The browser only ever sees the app's address, so the sign-in cookie works on
+# *.onrender.com. Values marked `sync: false` are asked for once, on creation.
 
 services:
+  - type: web
+    name: ledgerpilot-app
+    runtime: docker
+    region: singapore
+    dockerContext: ./frontend
+    dockerfilePath: ./frontend/Dockerfile   # builds with NEXT_PUBLIC_API_URL=/api/v1
+    healthCheckPath: /login
+    autoDeployTrigger: checksPass           # deploy after GitHub CI passes
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: API_INTERNAL_HOSTPORT          # where /api/v1/* is forwarded
+        fromService:
+          type: web
+          name: ledgerpilot-api
+          property: hostport
+
   - type: web
     name: ledgerpilot-api
     runtime: docker
     region: singapore
     dockerContext: ./backend
-    dockerfilePath: ./backend/Dockerfile   # the last stage (`prod`) is built
+    dockerfilePath: ./backend/Dockerfile    # the last stage (`prod`) is built
     healthCheckPath: /api/v1/health
     preDeployCommand: alembic upgrade head
-    autoDeployTrigger: checksPass           # deploy after GitHub CI passes
+    autoDeployTrigger: checksPass
     envVars:
       - key: PORT                           # the image's uvicorn listens on 8000
         value: "8000"
@@ -22,10 +41,14 @@ services:
         value: production
       - key: LOG_JSON
         value: "true"
-      - key: JOBS_IN_PROCESS
+      - key: JOBS_IN_PROCESS                # background jobs run inside the API
         value: "true"
       - key: GMAIL_ENABLED                  # restricted scope: off until Google verifies it
         value: "false"
+      # The app's public address, e.g. https://ledgerpilot-app.onrender.com (see the
+      # dashboard). The frontend, CORS, webhook and Google redirect addresses follow from it.
+      - key: APP_URL
+        sync: false
       - key: DATABASE_URL                   # postgresql:// is mapped to asyncpg by the app
         fromDatabase:
           name: ledgerpilot-db
@@ -37,20 +60,9 @@ services:
           property: connectionString
       - key: SECRET_KEY
         generateValue: true
-      # Fernet key(s): `uv run python -m app.cli keys` on your machine. Keep a copy
-      # in a password manager; the database can't be read back without it.
+      # Fernet key: `uv run python -m app.cli keys` on your machine. Keep a copy in a
+      # password manager; stored tokens can't be read back without it.
       - key: TOKEN_ENCRYPTION_KEYS
-        sync: false
-      # Addresses: app.<domain> is on Vercel, api.<domain> is this service.
-      - key: FRONTEND_URL                   # https://app.<domain>
-        sync: false
-      - key: CORS_ORIGINS                   # https://app.<domain>
-        sync: false
-      - key: PUBLIC_API_URL                 # https://api.<domain>
-        sync: false
-      - key: COOKIE_DOMAIN                  # .<domain>
-        sync: false
-      - key: GOOGLE_REDIRECT_URI            # https://api.<domain>/api/v1/auth/google/callback
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false

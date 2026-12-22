@@ -13,8 +13,10 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 
 # ---- build -------------------------------------------------------------------
 FROM deps AS build
-# Public values are inlined into the client bundle at build time.
-ARG NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+# Public values are inlined into the client bundle at build time. The default
+# "/api/v1" makes this app forward API calls to API_INTERNAL_HOSTPORT (Render, D-041);
+# docker compose passes the API's own address instead.
+ARG NEXT_PUBLIC_API_URL=/api/v1
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_TELEMETRY_DISABLED=1
 COPY . .
 RUN npm run build

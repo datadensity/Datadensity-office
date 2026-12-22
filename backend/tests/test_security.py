@@ -260,3 +260,19 @@ def test_hosted_postgres_urls_use_the_async_driver():
     assert async_database_url("sqlite+aiosqlite:///./x.db") == "sqlite+aiosqlite:///./x.db"
     s = Settings(_env_file=None, environment=Environment.TEST, database_url="postgres://u@h/d")
     assert s.database_url == "postgresql+asyncpg://u@h/d"
+
+
+def test_one_app_url_sets_every_address():
+    s = Settings(_env_file=None, environment=Environment.TEST, app_url="https://lp.onrender.com/")
+    assert s.frontend_url == "https://lp.onrender.com"
+    assert s.cors_origins == ["https://lp.onrender.com"]
+    assert s.public_api_url == "https://lp.onrender.com"
+    assert s.google_redirect_uri == "https://lp.onrender.com/api/v1/auth/google/callback"
+    assert s.cookie_domain is None  # host-only cookie on the app's own address
+    explicit = Settings(
+        _env_file=None,
+        environment=Environment.TEST,
+        app_url="https://lp.onrender.com",
+        frontend_url="https://other.example",
+    )
+    assert explicit.frontend_url == "https://other.example"

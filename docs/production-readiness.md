@@ -37,17 +37,15 @@ What must be true before real businesses use LedgerPilot with their financial da
 - [x] CI: tests on SQLite and Postgres, frontend checks, dependency audit, image builds
 - [x] Dependency audit clean (2026-12-22): `pip-audit`, `npm audit --omit=dev`
 
-## Hosted on Render and Vercel (D-040)
+## Hosted on Render (D-041)
 
-[deployment-render-vercel.md](deployment-render-vercel.md). Replaces the server items below when used.
+[deployment-render.md](deployment-render.md). Replaces the one-server items below.
 
-- [x] `render.yaml`: API with jobs, migrations before each deploy, deploy after CI passes, Postgres 17 and Key Value internal only
-- [x] Hosted Postgres URLs accepted (`postgresql://` → asyncpg, `sslmode` → `ssl`)
-- [x] `frontend/vercel.json`: server code in `sin1`
-- [ ] Domain: `api.` → Render custom domain, `app.` → Vercel domain
-- [ ] Render Blueprint applied with the prompted values; readiness `ok` for database and Redis
-- [ ] Vercel project (root `frontend`, `NEXT_PUBLIC_API_URL`) deployed
-- [ ] Production Google client published, with the API-domain redirect URI
+- [x] `render.yaml`: the app and the API (with jobs), migrations before each deploy, deploys after CI, Postgres 17 and Key Value internal only
+- [x] The app forwards `/api/v1/*` to the API (one address, so the cookie works without a domain). Checked with the production image: redirects, cookies, the API's errors and headers, uploads of 3 and 12 MB, the API's 413 above the limit
+- [x] One `APP_URL` sets every address; hosted Postgres URLs accepted
+- [ ] Blueprint applied; readiness `ok` for database and Redis through the app's address
+- [ ] Google redirect URI `https://<app address>/api/v1/auth/google/callback`; consent screen published
 - [ ] Uptime monitor, Sentry, a Render database recovery tried once
 
 ## Deploy on one server (each environment)

@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     log_json: bool = Field(default=False, description="Structured JSON logs (production).")
 
     # --- Web -----------------------------------------------------------------
+    # One public address for the app and the API, when the frontend forwards
+    # /api/v1 to this service (Render without a domain, D-041). Unless set
+    # explicitly, FRONTEND_URL, CORS_ORIGINS, PUBLIC_API_URL and
+    # GOOGLE_REDIRECT_URI are derived from it.
+    app_url: str | None = None
     frontend_url: str = "http://localhost:3000"
     # Comma-separated in the environment, e.g. "http://localhost:3000,https://app.x.com"
     # NoDecode: read the raw string and split it ourselves (see _csv) instead of
@@ -145,6 +150,22 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_is_none(cls, value: object) -> object:
         return value or None
+
+    @model_validator(mode="after")
+    def _derive_from_app_url(self) -> "Settings":
+        if not self.app_url:
+            return self
+        base = self.app_url.rstrip("/")
+        derived = {
+            "frontend_url": base,
+            "cors_origins": [base],
+            "public_api_url": base,
+            "google_redirect_uri": f"{base}{self.api_prefix}/auth/google/callback",
+        }
+        for name, value in derived.items():
+            if name not in self.model_fields_set:
+                object.__setattr__(self, name, value)
+        return self
 
     @model_validator(mode="after")
     def _require_secrets(self) -> "Settings":

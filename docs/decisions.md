@@ -290,7 +290,7 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Alternatives:** An external form or chat widget (a third party sees customer messages, and a script is needed on every page); an admin screen in the app (a new privileged role); e-mail (no context, easy to lose).
 - **Consequences:** Only someone with server access reads feedback. Replies go by e-mail or the weekly call. The report doesn't measure extraction accuracy directly (corrections happen in the sheet-backed review); the pilot measures it with feedback and month-end reconciliation ([launch.md](launch.md)).
 
-### D-040 · Production on Vercel (frontend) and Render (API, Postgres, Key Value) — 2026-12-22
+### D-040 · Production on Vercel (frontend) and Render (API, Postgres, Key Value) — 2026-12-22 — *superseded by D-041*
 
 - **Context:** After D-038, the owner chose managed platforms over running a server: Vercel for the Next.js frontend and Render for the backend. The repository is on GitHub, and CI passes.
 - **Decision:**
@@ -306,3 +306,23 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Why:** No server to patch, managed database backups, deploys from git, and per-service rollback. One web service with jobs in-process is enough for the pilot and halves the Render bill. A separate worker is a short addition when needed. The same Docker image as D-038 is used, so the one-server path stays available.
 - **Alternatives:** Vercel rewrites proxying `/api` to Render under one Vercel domain. That avoids the custom-domain requirement, but adds a hop, OAuth and webhooks would have to go through Vercel, and Vercel's request-size limits would affect uploads. Also considered: everything on Render (a Node service for the frontend); the frontend on Render as a static site (not possible: the app needs Next.js server features).
 - **Consequences:** Preview deployments on `*.vercel.app` can't sign in. Costs are per service (the smallest paid web service and database, plus Vercel). The `db-backup` service and `deploy.sh` (D-038) aren't used here; Render's database backups replace them. Plan names were left out of the blueprint, so Render applies its defaults; check them on the first apply.
+
+### D-041 · Everything on Render without a domain: the app forwards the API — 2026-12-22
+
+- **Context:** The owner wants to deploy everything on Render and doesn't want to buy a domain. On `*.onrender.com`, the app and the API would be two different sites to a browser. That breaks the shared sign-in cookie (D-040 needed a custom domain for this reason).
+- **Decision:**
+  - **Two Render web services**, `ledgerpilot-app` (the Next.js Docker image) and `ledgerpilot-api` (API with jobs in-process, pre-deploy migrations), plus Postgres 17 and a free Key Value, all in Singapore. `render.yaml` defines them.
+  - **The browser only talks to the app.** A route handler (`src/app/api/v1/[...path]/route.ts`) forwards every `/api/v1/*` request to the API over Render's private network (`API_INTERNAL_HOSTPORT`). It streams bodies, passes through redirects and every `Set-Cookie`, and drops connection-level headers. The frontend image defaults to `NEXT_PUBLIC_API_URL=/api/v1`. The frontend's security headers skip `/api`, so the API's own headers apply.
+  - **One address setting.** The backend derives `FRONTEND_URL`, `CORS_ORIGINS`, `PUBLIC_API_URL` and `GOOGLE_REDIRECT_URI` from one `APP_URL`, the app's address. Google, Slack, WhatsApp and Xero all use that address.
+  - **Vercel is dropped.**
+- **Why:** Same-origin removes the cookie and CORS problems without a domain. Forwarding in our own Next.js server (not a platform rewrite) has no platform body or time limits we don't control, and works the same locally in Docker. A domain can be added later by changing `APP_URL`.
+- **Alternatives:**
+  - The API serving the frontend's static export: not possible, since the app needs the Next.js server.
+  - Both in one container behind a small proxy: one service, but two processes in it and an unusual image.
+  - Vercel rewrites (D-040's alternative): platform limits on body size and time.
+- **Consequences:**
+  - Every API call makes one extra hop inside Render's network (a few milliseconds).
+  - If the app is down, the API can't be reached from browsers. Webhooks also go through the app.
+  - Node's fetch refuses `Expect: 100-continue`, which some clients send for uploads over 1 MB, so the proxy drops it. That bug was found while testing with the production image.
+  - When a request is refused without its body being read, the proxy reports "too large" for bodies over 1 MB.
+  - Preview deployments are not configured.

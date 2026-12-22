@@ -430,11 +430,11 @@ Status of every phase in [plan.md](plan.md). Legend: `[x]` done · `[~]` in prog
 - [ ] Production Google OAuth client and published consent screen (owner)
 - [ ] Server, `./deploy.sh`, uptime monitor, off-server dump copies, test restore (owner)
 
-**Hosting on Vercel and Render (owner's choice)** — guide: [deployment-render-vercel.md](deployment-render-vercel.md), D-040
-- [x] `render.yaml`: API with in-process jobs, pre-deploy migrations, deploy after CI, Postgres 17, Key Value; Singapore
-- [x] App accepts Render's `postgresql://` URL (mapped to asyncpg; `sslmode` → `ssl`), with a test
-- [x] `frontend/vercel.json` (region `sin1`)
-- [ ] Owner: domain; Render Blueprint applied; Vercel project; custom domains; production Google client
+**Hosting on Render, no domain (owner's choice)** — guide: [deployment-render.md](deployment-render.md), D-041 (replaces D-040)
+- [x] `render.yaml`: `ledgerpilot-app` (Next.js), `ledgerpilot-api` (API with in-process jobs, pre-deploy migrations), Postgres 17, Key Value; Singapore; deploy after CI
+- [x] The app forwards `/api/v1/*` to the API over Render's private network (`src/app/api/v1/[...path]/route.ts`), tested with the production image
+- [x] `APP_URL` derives every backend address; Render's `postgresql://` URL accepted
+- [ ] Owner: apply the Blueprint, add the Google redirect URI, publish the consent screen
 
 **Pilot (plan §12)** — plan: [launch.md](launch.md)
 - [x] Launch criteria mapped to evidence (all built)
