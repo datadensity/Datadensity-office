@@ -56,6 +56,7 @@ async def update_organization(
             approvers=body.approvers,
             self_approval=body.self_approval,
             automatic_backups=body.automatic_backups,
+            invoice_profile=body.invoice_profile,
         ),
         expected_version=body.version,
     )

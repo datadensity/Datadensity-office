@@ -103,6 +103,8 @@ class Organization(Base):
     self_approval: Mapped[bool] = mapped_column(default=True)
     # A weekly copy of the spreadsheet in the organisation's Drive folder (D-036).
     automatic_backups: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # What invoices print about the organisation: JSON of `InvoiceProfile` (D-043).
+    invoice_profile: Mapped[str | None] = mapped_column(Text)
     # Optimistic locking: the ORM issues UPDATE ... WHERE version = <read version>
     # and bumps it, so concurrent writers cannot silently overwrite each other.
     version: Mapped[int] = mapped_column(default=1)

@@ -8,6 +8,8 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from app.approvals.policy import Approvers
 from app.db.models import Invitation, Membership, Role
 from app.finance.currency import is_currency
+from app.finance.invoice_profile import InvoiceProfile
+from app.services.organization_service import invoice_profile
 
 
 def _valid_timezone(value: str) -> str:
@@ -48,6 +50,8 @@ class OrganizationUpdate(BaseModel):
     self_approval: bool | None = None
     # Weekly spreadsheet backups in Drive: owners and admins.
     automatic_backups: bool | None = None
+    # Printed on invoices: owners and admins. Replaces the whole profile.
+    invoice_profile: InvoiceProfile | None = None
     version: int = Field(description="The version you last read. Stale versions are rejected.")
 
 
@@ -61,6 +65,7 @@ class OrganizationOut(BaseModel):
     approvers: Approvers
     self_approval: bool
     automatic_backups: bool
+    invoice_profile: InvoiceProfile
     version: int
     created_at: datetime
 
@@ -77,6 +82,7 @@ class OrganizationOut(BaseModel):
             approvers=Approvers(org.approvers),
             self_approval=org.self_approval,
             automatic_backups=org.automatic_backups,
+            invoice_profile=invoice_profile(org),
             version=org.version,
             created_at=org.created_at,
         )

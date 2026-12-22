@@ -2,7 +2,7 @@
  * Finance API (backend/app/api/routes/{contacts,invoices,expenses,finance}.py).
  * Amounts are decimal strings ("1234.50"): never parse them into floats for maths.
  */
-import { apiFetch } from "./client";
+import { apiFetch, apiUrl } from "./client";
 
 export type Amount = string;
 
@@ -308,6 +308,8 @@ export const financeApi = {
     params: { q?: string; status?: InvoiceStatus; customer_id?: string } = {},
   ) => apiFetch<Invoice[]>(`${org(orgId)}/invoices${query(params)}`),
   getInvoice: (orgId: string, id: string) => apiFetch<Invoice>(`${org(orgId)}/invoices/${id}`),
+  /** A full-page download (the API answers with an attachment), not a fetch. */
+  invoicePdfUrl: (orgId: string, id: string) => apiUrl(`${org(orgId)}/invoices/${id}/pdf`),
   createInvoice: (orgId: string, input: InvoiceInput, key?: string) =>
     apiFetch<Invoice>(`${org(orgId)}/invoices`, {
       method: "POST",

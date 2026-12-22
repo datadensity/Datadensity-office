@@ -26,6 +26,7 @@ from app.approvals.policy import ApprovalPolicy, Approvers
 from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.db.base import utc_now
 from app.db.models import Invitation, Membership, Organization, Role, User
+from app.finance.invoice_profile import InvoiceProfile
 
 MANAGERS = frozenset({Role.OWNER, Role.ADMIN})
 INVITATION_TTL = timedelta(days=14)
@@ -39,10 +40,18 @@ class OrganizationChanges:
     approvers: Approvers | None = None
     self_approval: bool | None = None
     automatic_backups: bool | None = None
+    invoice_profile: InvoiceProfile | None = None
 
     @property
     def touches_policy(self) -> bool:
         return self.approvers is not None or self.self_approval is not None
+
+
+def invoice_profile(org: Organization) -> InvoiceProfile:
+    """The stored profile; empty when none was saved."""
+    if not org.invoice_profile:
+        return InvoiceProfile()
+    return InvoiceProfile.model_validate_json(org.invoice_profile)
 
 
 def approval_policy(org: Organization) -> ApprovalPolicy:
@@ -113,6 +122,8 @@ class OrganizationService:
             value = getattr(changes, field)
             if value is not None:
                 setattr(org, field, value)
+        if changes.invoice_profile is not None:
+            org.invoice_profile = changes.invoice_profile.model_dump_json(exclude_none=True)
         org.updated_at = utc_now()
         try:
             await self._db.flush()  # bumps `version`; fails if another writer got there first

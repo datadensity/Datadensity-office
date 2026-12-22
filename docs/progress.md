@@ -8,9 +8,9 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 | # | Phase | Built | Tried by hand |
 |---|---|---|---|
 | 1 | Foundation | Yes | Yes (runs locally) |
-| 2 | Google sign-in, organisations | Yes | Sign-in reported working with the old dev client; repeat with the new one |
-| 3 | Google Sheets storage | Yes | Spreadsheet creation reported working; repeat |
-| 4 | Finance records (customers, vendors, invoices, expenses) | Yes | No |
+| 2 | Google sign-in, organisations | Yes | Yes, with the new `ledgerpilot-dev` client (2026-12-22) |
+| 3 | Google Sheets storage | Yes | Yes: spreadsheet created (2026-12-22) |
+| 4 | Finance records (customers, vendors, invoices, expenses) | Yes, plus invoice PDFs (D-043) | Records: yes, reported good (2026-12-22). Invoice PDF and invoice details: not yet |
 | 5 | Documents and AI reading | Yes | No |
 | 6 | AI copilot | Yes | No |
 | 7 | Approvals and team | Yes | No |
@@ -22,8 +22,8 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 
 ## Now
 
-1. **Local credentials from scratch:** [setup.md](setup.md), Part A.
-2. **Manual checklist locally:** [testing.md](testing.md#manual-checklist). Fix what breaks.
+1. **Local credentials from scratch:** [setup.md](setup.md), Part A. Done: Google `ledgerpilot-dev`, Claude key.
+2. **Manual checklist locally:** [testing.md](testing.md#manual-checklist). Sections 1–2 done. Fixed on the way: "database is locked" when the sign-in's last-seen time was refreshed (SQLite).
 3. **Production from scratch:** [setup.md](setup.md), Part B, then the checklist again on production, including Slack and WhatsApp.
 4. **Pilot:** 3–5 founders who keep their own books (plan §12). Feedback arrives through **Send feedback** in the app (`app.cli feedback`).
 
@@ -32,7 +32,7 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 1. **Foundation:** FastAPI (`create_app`, `/api/v1`, one error envelope, request IDs, health checks) and Next.js (design tokens, sidebar shell, typed API client). Docker images, CI.
 2. **Sign-in and organisations:** Google OAuth with PKCE, server-side sessions in an HTTP-only cookie, Drive as a separate grant, encrypted refresh tokens, organisations with roles OWNER / ADMIN / MEMBER (D-009 to D-012).
 3. **Sheets storage:** one spreadsheet per organisation, created and repaired from one plan, columns found by header, optimistic versions, idempotency keys, per-organisation write lock, audit log, hand-edit detection (D-013 to D-016).
-4. **Finance:** exact decimal money, invoice and expense lifecycles, duplicate warnings, customers and vendors, line sets (D-018 to D-022).
+4. **Finance:** exact decimal money, invoice and expense lifecycles, duplicate warnings, customers and vendors, line sets (D-018 to D-022). Invoice PDFs with the organisation's invoice details (D-043).
 5. **Documents:** upload to Drive, background job queue, Claude reads PDFs and photos into a fixed schema, deterministic checks and proposals (D-023 to D-025).
 6. **Copilot:** instructions become drafts a person confirms; questions are answered by fixed read-only queries (D-026).
 7. **Approvals:** requests pinned to a record version and fingerprint, executed exactly once; approval policy; team invitations (D-027, D-028).
@@ -51,6 +51,7 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 - Sentry with a real DSN.
 
 **Known gaps**
+- Invoice PDFs: no CGST/SGST/IGST split or HSN/SAC codes; Latin-script text only (no ₹ sign, no Devanagari) until a font is embedded.
 - Payments by instruction ("ABC paid INV-00012"), payment confirmations and credit notes propose nothing yet.
 - Copilot conversations live in the browser tab only. Drafts can't be opened in the full form before saving.
 - Lists return everything (no pagination). Sheets read quota is the expected limit; add a short read cache if it is hit.

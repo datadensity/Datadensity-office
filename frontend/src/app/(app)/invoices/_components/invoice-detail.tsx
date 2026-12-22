@@ -12,7 +12,7 @@ import { Money } from "@/components/finance/money";
 import { StatusBadge } from "@/components/finance/status-badge";
 import { useOrganization } from "@/components/session/session-provider";
 import { BackLink } from "@/components/ui/back-link";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink, buttonClass } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Loading } from "@/components/ui/loading";
 import { PageHeader } from "@/components/ui/page-header";
@@ -95,6 +95,13 @@ export function InvoiceDetail({ id }: { id: string }) {
         title={inv.invoice_number}
         actions={
           <>
+            <a
+              className={buttonClass("secondary")}
+              href={financeApi.invoicePdfUrl(org.id, inv.id)}
+              title="Drafts and cancelled invoices are marked as such"
+            >
+              Download PDF
+            </a>
             {stored === "DRAFT" && (
               <ButtonLink href={`/invoices/${inv.id}/edit`} variant="secondary">
                 Edit

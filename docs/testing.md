@@ -102,6 +102,8 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Invoices: create one with two lines and tax → totals match a calculator. The row appears in the Invoices tab.
 - [ ] Approve it, mark it sent, record a part payment, then the rest → status Paid.
 - [ ] Expenses: create one for the vendor → approve → mark paid.
+- [ ] Settings → Invoice details: fill in legal name, address, GSTIN, bank or UPI → Saved. A wrong GSTIN is refused.
+- [ ] Invoice page → Download PDF: a file named after the invoice number; "TAX INVOICE" with your details, the customer, lines, totals and amount in words. A draft shows a DRAFT watermark.
 - [ ] AuditLog tab has a row for each change.
 
 **3. Documents and AI**

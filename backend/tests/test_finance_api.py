@@ -244,3 +244,25 @@ def test_pruning_old_lines_survives_an_ambiguous_delete(client, base, sheet, goo
         client.get(f"{base}/invoices/{keep['id']}").json()["lines"][0]["description"]
         == "Consulting"
     )
+
+
+def test_create_after_a_session_touch_does_not_lock_sqlite(client, base, db):
+    """Regression: the request's session refresh (last_seen_at, every 5 minutes)
+    held SQLite's write lock until the response, so the idempotency key, saved on
+    its own connection, waited and failed with "database is locked" (a 500)."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from app.db.base import utc_now
+    from app.db.models import UserSession
+
+    async def age_sessions(session):
+        await session.execute(
+            update(UserSession).values(last_seen_at=utc_now() - timedelta(minutes=6))
+        )
+
+    db(age_sessions)
+    customer = new_customer(client, base)
+    db(age_sessions)
+    new_invoice(client, base, customer["id"], headers={"Idempotency-Key": "touch-1"})

@@ -315,3 +315,17 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
   - No automatic database backups on Supabase Free: export monthly.
   - A second free service in the same Render account would run out the hours.
   - Moving to a paid plan later is a one-line change in `render.yaml`.
+
+### D-043 · Invoice PDFs are made on the server from the organisation's invoice details — 2026-12-22
+
+- **Context:** The owner asked for "save as PDF" on invoices. An Indian invoice needs the seller's legal name, address and GSTIN, the buyer's GSTIN, the place of supply, and payment details. The organisation stored only its name.
+- **Decision:**
+  - **Invoice details** (`InvoiceProfile`, `app/finance/invoice_profile.py`): legal name, address, GSTIN, email, phone, bank, account name and number, IFSC, UPI ID, terms. Stored as JSON in `organizations.invoice_profile` (migration 0009), edited in Settings by owners and admins through the normal organisation update (version-checked). GSTIN and IFSC formats are checked, and a GSTIN's state code must be known.
+  - **Content is pure** (`app/finance/invoice_document.py`): "TAX INVOICE" when the seller has a GSTIN, else "INVOICE". The place of supply comes from the customer's GSTIN, else the seller's state. INR amounts use lakh grouping and are also written in words. Drafts (and invoices awaiting approval) carry a DRAFT watermark, cancelled ones CANCELLED.
+  - **Rendering** (`services/finance/invoice_pdf.py`) uses reportlab: an A4 page in the app's style adapted to paper (white, black text, one orange rule, hairlines, square corners). `GET /organizations/{id}/invoices/{iid}/pdf` returns it as an attachment named after the invoice number. Any member may download.
+- **Why:** A server-made file is the same everywhere and can later be emailed, sent on WhatsApp or Slack, or saved to Drive next to the invoice. reportlab is pure Python, so it works the same on Windows and in the Render image. Keeping the content in a pure module makes every printed value testable without reading PDFs.
+- **Alternatives:** The browser's print dialog on a print-styled page (no library, but results vary by browser and the server can't send it); HTML-to-PDF engines such as WeasyPrint (system libraries that are awkward on Windows and add to the image).
+- **Consequences:**
+  - Tax is shown per line (rate and amount), not split into CGST/SGST/IGST, and lines have no HSN/SAC codes yet.
+  - The built-in Helvetica font covers Latin text only: names in other scripts (e.g. Devanagari) and the ₹ sign don't print, so amounts carry the currency code. Embedding a font such as Noto Sans would fix it.
+  - The PDF is made on each download and not stored.

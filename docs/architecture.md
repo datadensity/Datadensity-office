@@ -302,6 +302,17 @@ app/api/routes/feedback.py  POST /organizations/{id}/feedback
 - Migration 0008: `feedback` table, `users.last_seen_at` (written with the session touch, at most every 5 minutes).
 - See D-039 (feedback), D-041 (forwarding), D-042 (hosting). Setup: [setup.md](setup.md).
 
+## Invoice PDFs (D-043)
+
+```text
+app/finance/invoice_profile.py      InvoiceProfile (stored as JSON on the organisation), GST state codes
+app/finance/invoice_document.py     pure: what the PDF says (amounts, words, place of supply, watermark)
+app/services/finance/invoice_pdf.py reportlab layout only
+```
+
+- `GET /organizations/{id}/invoices/{iid}/pdf`; the frontend links to it (`financeApi.invoicePdfUrl`) as a full-page download.
+- Migration 0009: `organizations.invoice_profile`.
+
 ## Errors
 
 All error responses share one envelope:

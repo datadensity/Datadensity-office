@@ -6,7 +6,10 @@ server-side, so signing out (or deleting a user) takes effect immediately.
 
 A session ends at its absolute expiry (SESSION_TTL_DAYS) or after
 SESSION_IDLE_HOURS without use, whichever comes first. `last_seen_at` is
-written at most every few minutes, so ordinary reads stay read-only.
+written at most every few minutes, so ordinary reads stay read-only. That write
+is committed at once: an open write would hold SQLite's single write lock for the
+whole request, and stores that commit on their own connection (idempotency keys)
+would then wait for it and fail with "database is locked".
 """
 
 import uuid
@@ -61,10 +64,12 @@ class SessionService:
         seen = session.last_seen_at or session.created_at
         if now - seen > self._idle:
             await self._db.delete(session)
+            await self._db.commit()
             return None
         if now - seen > TOUCH_EVERY:
             session.last_seen_at = now
             session.user.last_seen_at = now  # outlives the session (pilot report)
+            await self._db.commit()
         return session
 
     async def resolve(self, token: str) -> User | None:

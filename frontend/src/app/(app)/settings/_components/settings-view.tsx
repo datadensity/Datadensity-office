@@ -5,6 +5,7 @@ import { BackgroundWorkPanel } from "@/components/maintenance/background-work-pa
 import { BackupsPanel } from "@/components/maintenance/backups-panel";
 import { IntegrityPanel } from "@/components/maintenance/integrity-panel";
 import { ApprovalPolicyPanel } from "@/components/organization/approval-policy-panel";
+import { InvoiceDetailsPanel } from "@/components/organization/invoice-details-panel";
 import { MyChannelsPanel } from "@/components/organization/my-channels-panel";
 import { OrganizationForm } from "@/components/organization/organization-form";
 import { PermissionsPanel } from "@/components/organization/permissions-panel";
@@ -56,6 +57,7 @@ export function SettingsView() {
             />
           </div>
         </Panel>
+        <InvoiceDetailsPanel key={`invoice-${org.version}`} />
         {editable && org.spreadsheet_url && (
           <>
             <BackupsPanel />
