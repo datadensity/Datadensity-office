@@ -1,0 +1,7 @@
+# Keep LF everywhere: shell scripts run in Linux containers, and mixed endings make noisy diffs.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.woff2 binary

@@ -1,0 +1,24 @@
+# HTTPS for LedgerPilot. Caddy gets and renews Let's Encrypt certificates on its
+# own once DNS for app.DOMAIN and api.DOMAIN points at this server.
+{
+	email {$ACME_EMAIL}
+}
+
+app.{$DOMAIN} {
+	encode zstd gzip
+	header -Server
+	reverse_proxy frontend:3000
+}
+
+api.{$DOMAIN} {
+	encode zstd gzip
+	header -Server
+	# The API sets its own security headers, request IDs and body limits.
+	# Health endpoints stay public for uptime monitors; they carry no tenant data.
+	reverse_proxy api:8000
+}
+
+# Anything else (the bare IP, unknown hosts) gets nothing.
+:80 {
+	respond 404
+}

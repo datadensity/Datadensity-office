@@ -1,0 +1,172 @@
+"""The AI finance copilot (plan §6; decisions.md D-026).
+
+A fixed workflow, not an agent loop:
+
+    message ─► model.understand ─► Understanding (JSON, validated)
+        command  ─► copilot/drafts.py  ─► Draft     (nothing written)
+        question ─► copilot/queries.py ─► QueryResult ─► model.answer ─► reply
+
+The model never touches records. A draft is written only when a person
+confirms it, through the normal finance API, with its validation, permissions,
+approval workflow and audit log.
+"""
+
+import contextlib
+import logging
+from dataclasses import dataclass
+
+from app.copilot.drafts import (
+    Draft,
+    DraftKind,
+    contact_draft,
+    expense_draft,
+    find_invoice,
+    invoice_draft,
+    invoice_update_draft,
+)
+from app.copilot.queries import Books, QueryResult, findings, run_query
+from app.copilot.understanding import (
+    CopilotModel,
+    CopilotUnavailable,
+    Intent,
+    Topic,
+    Turn,
+    Understanding,
+)
+from app.core.errors import ExternalServiceError
+from app.services.finance.context import FinanceContext
+from app.services.finance.invoices import DEFAULT_PAYMENT_TERMS_DAYS, InvoiceService
+
+logger = logging.getLogger(__name__)
+
+HELP = (
+    "I can draft invoices, expenses, customers and vendors, change a draft invoice's due "
+    "date or notes, find records, and answer questions about what is owed, overdue, spent "
+    "or invoiced. What would you like to do?"
+)
+
+
+class CopilotUnavailableError(ExternalServiceError):
+    status_code = 503
+    code = "copilot_unavailable"
+
+
+@dataclass(frozen=True)
+class CopilotReply:
+    intent: Intent
+    reply: str
+    draft: Draft | None = None
+    result: QueryResult | None = None
+
+
+class CopilotService:
+    def __init__(self, ctx: FinanceContext, model: CopilotModel, *, organization_name: str) -> None:
+        self._ctx = ctx
+        self._model = model
+        self._organization_name = organization_name
+
+    def _context(self) -> str:
+        today = self._ctx.today()
+        return (
+            f"Today is {today:%A} {today.isoformat()} (time zone {self._ctx.timezone}). "
+            f"The business is {self._organization_name!r}; its base currency is "
+            f"{self._ctx.base_currency}."
+        )
+
+    async def ask(self, message: str, history: list[Turn]) -> CopilotReply:
+        """Raises CopilotUnavailableError when the instruction can't be read at all."""
+        context = self._context()
+        try:
+            u = await self._model.understand(message, history, context=context)
+        except CopilotUnavailable as exc:
+            raise CopilotUnavailableError(str(exc)) from exc
+        if u.intent == Intent.UNCLEAR:
+            reply = CopilotReply(u.intent, u.missing or HELP)
+        elif u.intent in (Intent.QUESTION, Intent.FIND_RECORDS):
+            reply = await self._query(message, u, context)
+        else:
+            reply = await self._draft(u)
+        logger.info(
+            "copilot reply",
+            extra={
+                "intent": u.intent.value,
+                "topic": u.topic.value,
+                "draft": reply.draft.kind.value if reply.draft else None,
+                "draft_ready": reply.draft.ready if reply.draft else None,
+                "rows": reply.result.count if reply.result else None,
+            },
+        )
+        return reply
+
+    # --- Commands -------------------------------------------------------------------
+
+    async def _draft(self, u: Understanding) -> CopilotReply:
+        org = self._ctx.organization_id
+        today = self._ctx.today()
+        base = self._ctx.base_currency
+        match u.intent:
+            case Intent.CREATE_INVOICE:
+                draft = invoice_draft(
+                    u,
+                    await self._ctx.customers.list(org),
+                    today=today,
+                    base_currency=base,
+                    default_terms_days=DEFAULT_PAYMENT_TERMS_DAYS,
+                )
+            case Intent.RECORD_EXPENSE:
+                draft = expense_draft(
+                    u, await self._ctx.vendors.list(org), today=today, base_currency=base
+                )
+            case Intent.CREATE_CUSTOMER:
+                draft = contact_draft(u, "customers", await self._ctx.customers.list(org))
+            case Intent.CREATE_VENDOR:
+                draft = contact_draft(u, "vendors", await self._ctx.vendors.list(org))
+            case _:  # UPDATE_INVOICE
+                invoice = find_invoice(u.invoice_number, await self._ctx.invoices.list(org))
+                lines = (await InvoiceService(self._ctx).get(invoice.id)).lines if invoice else []
+                draft = invoice_update_draft(u, invoice, lines or [])
+        return CopilotReply(u.intent, _draft_reply(draft), draft=draft)
+
+    # --- Questions ------------------------------------------------------------------
+
+    async def _query(self, message: str, u: Understanding, context: str) -> CopilotReply:
+        if u.topic == Topic.NONE:
+            return CopilotReply(u.intent, u.missing or HELP)
+        org = self._ctx.organization_id
+        books = Books(
+            customers=await self._ctx.customers.list(org),
+            vendors=await self._ctx.vendors.list(org),
+            invoices=await self._ctx.invoices.list(org),
+            expenses=await self._ctx.expenses.list(org),
+        )
+        result = run_query(u, books, self._ctx.today())
+        if result is None:  # pragma: no cover - every topic but NONE has a runner
+            return CopilotReply(u.intent, HELP)
+        reply = _plain_summary(result)
+        # Phrase an answer only for questions with something to say; an empty
+        # result or a plain lookup gets the summary.
+        if u.intent == Intent.QUESTION and result.count:
+            # If phrasing fails, the figures and table are still right: keep the summary.
+            with contextlib.suppress(CopilotUnavailable):
+                reply = await self._model.answer(message, findings(result), context=context)
+        return CopilotReply(u.intent, reply, result=result)
+
+
+def _draft_reply(draft: Draft) -> str:
+    if draft.problems:
+        return " ".join(draft.problems)
+    action = "apply" if draft.kind == DraftKind.INVOICE_UPDATE else "save"
+    return (
+        f"{draft.title} is ready. Check it below and confirm to {action} it; "
+        "nothing is saved until then."
+    )
+
+
+def _plain_summary(result: QueryResult) -> str:
+    if not result.count:
+        text = f"No records found for {result.title.lower()}."
+    else:
+        text = f"{result.title}: {result.count} record{'s' if result.count != 1 else ''}."
+    totals = [f"{f.label} {f.currency} {f.amount}" for f in result.figures]
+    parts = [text, "; ".join(totals) + "." if totals and result.count else "", *result.notes]
+    return " ".join(p for p in parts if p)

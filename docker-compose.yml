@@ -1,0 +1,106 @@
+# Production-like stack on this machine (a server uses deploy/compose.yml).
+# For hot-reload development use:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# Secrets (SECRET_KEY, TOKEN_ENCRYPTION_KEYS, GOOGLE_*) come from backend/.env.
+name: ledgerpilot
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+asyncpg://ledgerpilot:${POSTGRES_PASSWORD:-ledgerpilot}@postgres:5432/ledgerpilot
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+  # Jobs run in the separate `worker` service, so API and workers scale apart.
+  JOBS_IN_PROCESS: "false"
+  REDIS_URL: redis://redis:6379/0
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ledgerpilot
+      POSTGRES_USER: ledgerpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ledgerpilot}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledgerpilot -d ledgerpilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # One-off job: applies migrations, then exits. The API starts only after it
+  # succeeds, so scaled-out API replicas never race to migrate.
+  migrate:
+    build:
+      context: ./backend
+      target: prod
+    command: ["alembic", "upgrade", "head"]
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: ./backend
+      target: prod
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment: *backend-env
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Background jobs (document reading). Scale with --scale worker=N; the
+  # Postgres advisory lock keeps spreadsheet writes serialised across them.
+  worker:
+    build:
+      context: ./backend
+      target: prod
+    command: ["python", "-m", "app.worker"]
+    healthcheck:
+      disable: true  # no HTTP port; the image's API healthcheck doesn't apply
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      target: prod
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

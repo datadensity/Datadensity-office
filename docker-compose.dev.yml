@@ -1,0 +1,34 @@
+# Development override: source bind-mounted, servers reload on change.
+services:
+  backend:
+    build:
+      target: dev
+    environment:
+      ENVIRONMENT: development
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/migrations:/app/migrations
+      - ./backend/tests:/app/tests
+    restart: "no"
+
+  worker:
+    build:
+      target: dev
+    environment:
+      ENVIRONMENT: development
+    volumes:
+      - ./backend/app:/app/app
+    restart: "no"
+
+  frontend:
+    build:
+      target: dev
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on: !override
+      - backend
+    restart: "no"

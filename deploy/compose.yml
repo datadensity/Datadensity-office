@@ -1,0 +1,134 @@
+# LedgerPilot on one Linux server (D-038). Guide: docs/deployment.md
+#
+#   cd deploy && cp .env.example .env && cp backend.env.example backend.env   # then fill both
+#   ./deploy.sh
+#
+# Only Caddy is published (80/443, automatic HTTPS). Everything else talks on the
+# private network. Data lives in named volumes: postgres-data, db-backups and
+# caddy-data (certificates). Redis holds only rate-limit counters.
+name: ledgerpilot
+
+x-backend: &backend
+  build:
+    context: ../backend
+    target: prod
+  image: ledgerpilot-backend:${RELEASE:-latest}
+  env_file: [backend.env]
+  environment:
+    ENVIRONMENT: production
+    LOG_JSON: "true"
+    DATABASE_URL: postgresql+asyncpg://ledgerpilot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/ledgerpilot
+    REDIS_URL: redis://redis:6379/0
+    FRONTEND_URL: https://app.${DOMAIN:?set DOMAIN in deploy/.env}
+    CORS_ORIGINS: https://app.${DOMAIN}
+    PUBLIC_API_URL: https://api.${DOMAIN}
+    GOOGLE_REDIRECT_URI: https://api.${DOMAIN}/api/v1/auth/google/callback
+    COOKIE_DOMAIN: .${DOMAIN}
+    # Jobs run in the `worker` service, so the API and workers scale apart.
+    JOBS_IN_PROCESS: "false"
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: { max-size: "20m", max-file: "10" }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      frontend: { condition: service_started }
+    restart: unless-stopped
+    logging: *logging
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ledgerpilot
+      POSTGRES_USER: ledgerpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledgerpilot -d ledgerpilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  # Nightly pg_dump into the db-backups volume, 14 kept. Copy them off the
+  # server too (docs/operations.md, "Back up and restore the platform database").
+  db-backup:
+    image: postgres:17-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: ledgerpilot
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ledgerpilot
+      KEEP_DAYS: "14"
+    volumes:
+      - db-backups:/backups
+      - ./scripts/db-backup-loop.sh:/usr/local/bin/db-backup-loop.sh:ro
+    entrypoint: ["sh", "/usr/local/bin/db-backup-loop.sh"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:8-alpine
+    # Rate-limit counters only: nothing here needs to survive a restart.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  # Applies migrations, then exits. The API and workers start only after it succeeds.
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  # Background jobs and pollers (documents, messages, approvals, accounting,
+  # backups, checks). Scale with: docker compose up -d --scale worker=2
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  frontend:
+    build:
+      context: ../frontend
+      target: prod
+      args:
+        NEXT_PUBLIC_API_URL: https://api.${DOMAIN}/api/v1
+    image: ledgerpilot-frontend:${RELEASE:-latest}
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  postgres-data:
+  db-backups:
+  caddy-data:
+  caddy-config:

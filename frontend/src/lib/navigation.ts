@@ -1,0 +1,94 @@
+/**
+ * Single source of truth for the app's sections (plan §9).
+ * The sidebar and each section's page header read from here.
+ */
+
+export type SectionId =
+  | "overview"
+  | "copilot"
+  | "inbox"
+  | "documents"
+  | "invoices"
+  | "expenses"
+  | "approvals"
+  | "contacts"
+  | "integrations"
+  | "settings";
+
+export interface Section {
+  id: SectionId;
+  label: string;
+  href: string;
+  description: string;
+}
+
+export const SECTIONS: readonly Section[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    href: "/dashboard",
+    description: "Revenue, outstanding invoices, expenses and pending approvals at a glance.",
+  },
+  {
+    id: "copilot",
+    label: "Copilot",
+    href: "/copilot",
+    description:
+      "Ask about your books or describe a transaction. LedgerPilot drafts it from your records; nothing is saved until you confirm.",
+  },
+  {
+    id: "inbox",
+    label: "Inbox",
+    href: "/inbox",
+    description: "Incoming emails, documents and instructions, and what LedgerPilot proposes.",
+  },
+  {
+    id: "documents",
+    label: "Documents",
+    href: "/documents",
+    description:
+      "Upload bills, receipts and invoices. LedgerPilot reads them, checks them against your books and drafts the record.",
+  },
+  {
+    id: "invoices",
+    label: "Invoices",
+    href: "/invoices",
+    description: "Create, track and follow up on invoices sent to customers.",
+  },
+  {
+    id: "expenses",
+    label: "Expenses",
+    href: "/expenses",
+    description: "Bills and receipts from vendors, categorised and matched to documents.",
+  },
+  {
+    id: "approvals",
+    label: "Approvals",
+    href: "/approvals",
+    description: "Every proposed operation waits here until an authorised person approves it.",
+  },
+  {
+    id: "contacts",
+    label: "Contacts",
+    href: "/contacts",
+    description: "Customers and vendors, with their transaction history.",
+  },
+  {
+    id: "integrations",
+    label: "Integrations",
+    href: "/integrations",
+    description: "Google Sheets, Drive, Gmail, Slack, WhatsApp and accounting software.",
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    href: "/settings",
+    description: "Organisation details, team members, permissions and approval rules.",
+  },
+] as const;
+
+export function getSection(id: SectionId): Section {
+  const section = SECTIONS.find((s) => s.id === id);
+  if (!section) throw new Error(`Unknown section: ${id}`);
+  return section;
+}
