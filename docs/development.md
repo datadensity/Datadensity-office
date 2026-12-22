@@ -70,7 +70,7 @@ On Windows, any script that edits source files must read and write UTF-8 explici
 | `LOG_LEVEL` | `INFO` | |
 | `LOG_JSON` | `false` | `true` in production. |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated. Also the allow-list for the Origin check on writes. |
-| `APP_URL` | unset | One public address for the app and the API when the app forwards `/api/v1` (Render, D-041). Sets `FRONTEND_URL`, `CORS_ORIGINS`, `PUBLIC_API_URL` and `GOOGLE_REDIRECT_URI` unless they are set. |
+| `APP_URL` | unset (Render: `RENDER_EXTERNAL_URL`) | One public address for the app and the API when the app forwards `/api/v1` (D-041, D-042). Sets `FRONTEND_URL`, `CORS_ORIGINS`, `PUBLIC_API_URL` and `GOOGLE_REDIRECT_URI` unless they are set. |
 | `FRONTEND_URL` | `http://localhost:3000` | Where OAuth callbacks send the browser. |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./ledgerpilot.db` | Postgres: `postgresql+asyncpg://user:pass@host:5432/db`. Plain `postgresql://` or `postgres://` URLs (Render) are switched to asyncpg, and `sslmode` becomes `ssl`. |
 | `SECRET_KEY` | — (required) | Signs the OAuth state cookie. `uv run python -m app.cli keys`. |
@@ -129,7 +129,7 @@ Every webhook is checked against its signature (Slack signing secret, Meta app s
 
 ## Deployment
 
-Production: everything on Render from [`render.yaml`](../render.yaml): the Next.js app forwards `/api/v1` to the API over Render's private network, so no domain is needed. Step by step: [deployment-render.md](deployment-render.md). The one-server alternative is [`deploy/`](../deploy/) ([deployment.md](deployment.md)).
+Production: one free Render service from [`render.yaml`](../render.yaml) and [`deploy/render/`](../deploy/render/) (the app and the API in one container; the app forwards `/api/v1` to the API on localhost), with Postgres on Supabase Free. No card or domain needed. Step by step: [deployment-render.md](deployment-render.md). The one-server alternative is [`deploy/`](../deploy/) ([deployment.md](deployment.md)).
 
 ## Deployment shape
 

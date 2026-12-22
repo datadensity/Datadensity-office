@@ -37,16 +37,18 @@ What must be true before real businesses use LedgerPilot with their financial da
 - [x] CI: tests on SQLite and Postgres, frontend checks, dependency audit, image builds
 - [x] Dependency audit clean (2026-12-22): `pip-audit`, `npm audit --omit=dev`
 
-## Hosted on Render (D-041)
+## Hosted free on Render + Supabase (D-042)
 
 [deployment-render.md](deployment-render.md). Replaces the one-server items below.
 
-- [x] `render.yaml`: the app and the API (with jobs), migrations before each deploy, deploys after CI, Postgres 17 and Key Value internal only
-- [x] The app forwards `/api/v1/*` to the API (one address, so the cookie works without a domain). Checked with the production image: redirects, cookies, the API's errors and headers, uploads of 3 and 12 MB, the API's 413 above the limit
-- [x] One `APP_URL` sets every address; hosted Postgres URLs accepted
-- [ ] Blueprint applied; readiness `ok` for database and Redis through the app's address
-- [ ] Google redirect URI `https://<app address>/api/v1/auth/google/callback`; consent screen published
-- [ ] Uptime monitor, Sentry, a Render database recovery tried once
+- [x] One container with the app and the API (`deploy/render/`): migrations at start, either process stopping ends the container, clean shutdown in about 1 s
+- [x] Tested locally in production mode against Postgres: health, jobs, the login page, the Google redirect built from `RENDER_EXTERNAL_URL`, the origin check, about 200 MB of memory
+- [x] Supabase and Neon URLs accepted (`sslmode`, `channel_binding`); CI builds the image
+- [ ] Supabase project (Ireland, eu-west-1) and its session-pooler URI
+- [ ] Render Blueprint (free) applied with the prompted values; readiness `ok`
+- [ ] Google redirect URI on the Render address; consent screen published
+- [ ] cron-job.org ping every 10 minutes on `/api/v1/health`
+- [ ] A monthly database export (Supabase Free has no automatic backups)
 
 ## Deploy on one server (each environment)
 

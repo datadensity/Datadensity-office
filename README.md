@@ -8,7 +8,7 @@ AI-powered finance operations copilot for startup founders. Invoices, bills and 
 |---|---|
 | [backend/](backend/) | FastAPI service (Python 3.13, uv) |
 | [frontend/](frontend/) | Next.js web app (TypeScript, Tailwind) |
-| [render.yaml](render.yaml) | Production on Render: the app, the API, Postgres and Key Value (no domain needed) |
+| [render.yaml](render.yaml) | Production on Render's free plan: one container with the app and the API (no card, no domain) |
 | [deploy/](deploy/) | Alternative: everything on one server (Docker Compose, Caddy) |
 | [docs/](docs/) | Plan, progress, decisions, architecture, design system, operations |
 

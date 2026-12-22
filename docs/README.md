@@ -15,7 +15,7 @@ How the project is tracked. Read this first.
 | [security.md](security.md) | What is protected, how, and what risks remain? | A control changes or a review finds something. |
 | [operations.md](operations.md) | Something is wrong in production: what do I do? | A procedure, alert or job changes. |
 | [production-readiness.md](production-readiness.md) | Can we go live? | Before each launch; when a deployment item is added. |
-| [deployment-render.md](deployment-render.md) | How is production deployed on Render, and run day to day? | `render.yaml` or a Render step changes. |
+| [deployment-render.md](deployment-render.md) | How is production deployed (Render free + Supabase, no card), and run day to day? | `render.yaml`, `deploy/render/` or a provider step changes. |
 | [deployment.md](deployment.md) | The one-server alternative (Docker Compose + Caddy). | `deploy/` changes. |
 | [launch.md](launch.md) | Launch criteria, go-live steps, how the pilot runs. | Criteria are met; the pilot plan changes. |
 | [setup/](setup/) | One-time manual setup outside the code (e.g. [Google Cloud](setup/google-cloud.md)). | An external account or console step changes. |

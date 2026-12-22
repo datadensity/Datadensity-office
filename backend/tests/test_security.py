@@ -255,6 +255,8 @@ def test_hosted_postgres_urls_use_the_async_driver():
     assert async_database_url("postgres://u:p@h/db?sslmode=require") == (
         "postgresql+asyncpg://u:p@h/db?ssl=require"
     )
+    neon = "postgresql://u:p@h/db?sslmode=require&channel_binding=require"
+    assert async_database_url(neon) == "postgresql+asyncpg://u:p@h/db?ssl=require"
     kept = "postgresql+asyncpg://u:p@h/db"
     assert async_database_url(kept) == kept
     assert async_database_url("sqlite+aiosqlite:///./x.db") == "sqlite+aiosqlite:///./x.db"

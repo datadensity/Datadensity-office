@@ -98,3 +98,11 @@ jobs:
           build-args: NEXT_PUBLIC_API_URL=https://api.example.com/api/v1
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Render image (web app + API in one)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/render/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,81 +1,89 @@
-# Deployment on Render
+# Deployment on Render (free, no card, no domain)
 
-Everything runs on Render, from [`render.yaml`](../render.yaml), and no domain is needed (D-041). Render deploys from GitHub (`main`) after CI passes. The one-server alternative is [deployment.md](deployment.md).
+LedgerPilot runs as **one free Render web service** from [`render.yaml`](../render.yaml), with the database on **Supabase's free plan** (D-042). Neither asks for a card, and no domain is needed. Render deploys from GitHub (`main`) after CI passes.
 
 ```text
- browser ──► https://ledgerpilot-app.onrender.com        (Next.js)
-                │ /api/v1/*  forwarded over Render's private network
-                ▼
-             ledgerpilot-api   (API + background jobs) ──► ledgerpilot-db (Postgres 17)
-                                                       └─► ledgerpilot-redis (Key Value, rate limits)
+ browser ──► https://ledgerpilot.onrender.com        one container (deploy/render/Dockerfile)
+               Next.js on $PORT ── /api/v1/* ──► API on 127.0.0.1:8000, with background jobs
+                                                    └──► Supabase Postgres (session pooler)
+ cron-job.org ── every 10 min ──► /api/v1/health     keeps the free service awake
 ```
 
-**Why the app forwards the API.** Browsers treat `ledgerpilot-app.onrender.com` and `ledgerpilot-api.onrender.com` as different sites, so a sign-in cookie can't be shared between them. Instead, the browser only talks to the app: `src/app/api/v1/[...path]/route.ts` passes each `/api/v1/*` request to the API and returns its answer, redirects and cookies included. The API's own `onrender.com` address still works for health checks.
+The browser only ever talks to one address, so the sign-in cookie works on `onrender.com`. The web app forwards `/api/v1/*` to the API in the same container (`frontend/src/app/api/v1/[...path]/route.ts`).
 
-## 1. Gather
+## 1. Supabase (the database)
+
+1. supabase.com → sign in with GitHub → **New project**. Choose a name and a strong database password (keep it). Region: **West EU (Ireland)**, `eu-west-1`, close to Render's Frankfurt region. Plan: Free.
+2. When it is ready, click **Connect** (top bar). Under **Session pooler**, copy the URI. It looks like
+   `postgresql://postgres.<ref>:[YOUR-PASSWORD]@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`.
+   Put your password in place of `[YOUR-PASSWORD]`.
+   - Use the **session** pooler (port 5432). The direct connection is IPv6-only, and Render can't reach it. The transaction pooler (port 6543) breaks the locks that keep spreadsheet writes in order.
+
+## 2. Gather the rest
 
 | What | How |
 |---|---|
 | Encryption key | On your machine: `cd backend && uv run python -m app.cli keys`. Use the `TOKEN_ENCRYPTION_KEYS` value, and save it in a password manager. (Render generates `SECRET_KEY`.) |
-| Anthropic key | platform.claude.com → API keys, with a monthly spend limit |
-| Google OAuth client | Your existing Web client is fine. You add the Render redirect URI in step 3 |
-| Sentry DSN (optional) | sentry.io → a Python project |
+| Google client ID and secret | Your existing Web client (Google Cloud console → Credentials) |
+| Anthropic key | platform.claude.com → API keys (reading documents and the copilot) |
 
-## 2. Create the services
+## 3. Render
 
-1. Render → **New → Blueprint** → connect GitHub → `LedgerPilot`. Render lists `ledgerpilot-app`, `ledgerpilot-api`, `ledgerpilot-db` and `ledgerpilot-redis`, all in Singapore.
-2. Enter the values it asks for:
+1. render.com → sign in with GitHub → **New → Blueprint** → choose `LedgerPilot`. It shows one free web service, `ledgerpilot`, in Frankfurt.
+2. Enter the values it asks for: `DATABASE_URL` (the Supabase URI), `TOKEN_ENCRYPTION_KEYS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ANTHROPIC_API_KEY`. Leave `SENTRY_DSN` empty unless you use Sentry.
+3. **Apply.** The first build takes 5–10 minutes. The container runs the migrations, then starts the API and the web app.
+4. Note the address Render shows, e.g. `https://ledgerpilot.onrender.com`. It may carry a suffix. The app reads it from Render on its own; there is nothing to set.
 
-   | Variable | Value |
-   |---|---|
-   | `APP_URL` | `https://ledgerpilot-app.onrender.com`. If Render adds a suffix to the name, fix it in step 4. |
-   | `TOKEN_ENCRYPTION_KEYS` | the key from step 1 |
-   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from your Google client |
-   | `ANTHROPIC_API_KEY` | your key |
-   | `SENTRY_DSN` | the DSN, or empty |
+If Render still asks for a card for the Blueprint, use **New → Web Service** instead:
+1. Pick the repository, language **Docker**, Dockerfile path `./deploy/render/Dockerfile`, instance type **Free**.
+2. Add the same environment variables, plus `ENVIRONMENT=production`, `JOBS_IN_PROCESS=true`, `GMAIL_ENABLED=false`, `LOG_JSON=true`, and a `SECRET_KEY` of your own (from `app.cli keys`).
 
-3. **Apply.** Render creates the database and Redis and builds both images (about 5 minutes). It runs the migrations, then starts the API and the app.
-
-**Plans:** the web services and the database have no plan set, so Render uses its smallest paid instances. Free web services sleep when idle, which stops Gmail polling, backups and Xero sync and makes webhooks time out. Free databases expire. Key Value uses the free plan. Check the prices shown before applying.
-
-## 3. Google sign-in
+## 4. Google sign-in
 
 Google Cloud console → Credentials → your Web client → **Authorised redirect URIs** → add
 
 ```
-https://ledgerpilot-app.onrender.com/api/v1/auth/google/callback
+https://<your Render address>/api/v1/auth/google/callback
 ```
 
-using the app's real address. Sign-in, Drive and Gmail all use this one URI.
+While the consent screen is in **Testing**, only listed test users can sign in, and Google ends their Drive access after 7 days, so they reconnect Drive weekly. To avoid that, **publish** the consent screen: the scopes (`openid email profile drive.file`) are non-sensitive, so it needs no review.
 
-While the consent screen is in **Testing**, only the test users you list can sign in. Google also ends their Drive access after 7 days, so they have to reconnect. For the pilot, **publish** the consent screen. The scopes (`openid email profile drive.file`) are non-sensitive, so it needs no review. Google may ask for a home page and privacy policy on the app's address.
+## 5. Keep it awake
 
-## 4. Check
+Free Render services sleep after 15 minutes without requests. Then background jobs stop (backups, checks, Xero sync), and the next visit waits about a minute.
 
-1. Open each service's address in the dashboard. If `ledgerpilot-app` got a different address than you entered, set `APP_URL` on `ledgerpilot-api` (**Environment**) to the real one, save (it redeploys), and fix the Google redirect URI to match.
-2. `https://<app address>/api/v1/health/ready` should show `ok` for `database` and `redis`. That request goes through the app to the API.
-3. Open the app, sign in with Google, create the organisation and connect Drive. Then do the rehearsal in [launch.md](launch.md#go-live-steps).
+cron-job.org → sign up (free, no card) → **Create cronjob**:
+- URL `https://<your Render address>/api/v1/health`;
+- every **10 minutes**.
 
-If sign-in returns to the login page, `APP_URL` doesn't match the address in the browser.
+One service awake all month uses about 744 of the 750 free hours Render gives each account. Don't run a second free service in the same Render account.
+
+## 6. Check
+
+1. `https://<address>/api/v1/health/ready` → `"status":"ok"` with `database` ok.
+2. Open the address, sign in with Google, create the organisation, connect Drive. Then do the rehearsal in [launch.md](launch.md#go-live-steps).
+
+If sign-in comes back to the login page, the Google redirect URI doesn't match the address in the browser.
 
 ## Day to day
 
-| Task | Where |
+| Task | How |
 |---|---|
-| Deploy | Push to `main`. Both services deploy after CI passes. |
-| Roll back | Service → **Events** → an earlier deploy → **Rollback**. Migrations are additive, so the previous API runs on the newer schema. |
-| Logs | `ledgerpilot-api` → **Logs** (JSON, search by `request_id`); `ledgerpilot-app` → **Logs** (forwarding errors are logged as `api forward failed`) |
-| Pilot numbers, feedback | `ledgerpilot-api` → **Shell**: `python -m app.cli pilot-report`, `python -m app.cli feedback` |
-| Integrations | Add `SLACK_*`, `WHATSAPP_*`, `XERO_*` to `ledgerpilot-api` → **Environment**. Their addresses use the app's address: `https://<app address>/api/v1/...` ([deployment.md §4](deployment.md#4-providers-production-clients) lists the paths). |
-| Uptime | An external monitor on `https://<app address>/api/v1/health`, `/api/v1/health/jobs` and `/login` |
+| Deploy | Push to `main`; Render deploys after CI passes (a few minutes of downtime on the free plan) |
+| Roll back | Render → service → **Events** → an earlier deploy → **Rollback** |
+| Logs | Render → **Logs** (JSON from the API; `api forward failed` lines from the web app) |
+| Pilot numbers, feedback | No shell on the free plan. Run them on your machine against Supabase: `cd backend && DATABASE_URL='<Supabase URI>' uv run python -m app.cli pilot-report` (and `feedback`) |
+| Database | Supabase → **Table editor** / **SQL editor** |
 
-## Backups
+## Limits of the free setup
 
-- **Database:** paid Render Postgres is backed up automatically. Dashboard → `ledgerpilot-db` → **Recovery** restores to a point in time, into a new database. To use the new database, link it as `DATABASE_URL` on `ledgerpilot-api` and redeploy. Monthly, also export a logical backup from that page.
-- **Spreadsheets:** weekly Drive copies per organisation, in the app.
-- **Encryption key:** in your password manager. Without it a restored database can't decrypt anyone's Google, Slack or Xero tokens.
+- **Memory:** 512 MB. The container uses about 200 MB when idle. Very large documents processed at the same moment could hit the limit, and Render then restarts the service.
+- **Database:** 500 MB on Supabase Free, and no automatic backups there. The data is accounts, sessions, tokens and jobs; business records are in the customers' Sheets. Export it monthly: Supabase → **Database → Backups**, or `pg_dump '<Supabase URI>' -Fc -f ledgerpilot.dump` from your machine. Supabase pauses projects after a week without activity; the pinger prevents that.
+- **One instance:** rate limits are counted in memory, which is exact for one instance. Deploys and restarts interrupt for a minute or two.
+- **Build minutes:** Render's free build allowance covers dozens of deploys a month.
 
-## Later
+## Upgrading later
 
-- **Your own domain:** add it to `ledgerpilot-app` (**Settings → Custom Domains**), set `APP_URL` to it, and update the Google redirect URI. Nothing else changes.
-- **Separate workers:** add a `type: worker` service with `dockerCommand: python -m app.worker`. Copy `SECRET_KEY` with `fromService … envVarKey`, enter `TOKEN_ENCRYPTION_KEYS` again, and set `JOBS_IN_PROCESS=false` on the API.
+- **Paid Render plan:** change `plan: free` to a paid plan in `render.yaml`. The pinger can then go.
+- **Your own domain:** add it under the service's **Custom Domains**, set `APP_URL` to it, and add its Google redirect URI.
+- **Separate services** (API, workers, managed Postgres and Redis on Render): see D-041 in [decisions.md](decisions.md) for the two-service setup, and [deployment.md](deployment.md) for one server.

@@ -235,12 +235,19 @@ def get_settings() -> Settings:
 
 
 def async_database_url(url: str) -> str:
-    """Hosts such as Render hand out `postgresql://` (or `postgres://`) URLs;
-    the app needs the asyncpg driver, which spells `sslmode` as `ssl`."""
+    """Hosts such as Render, Supabase and Neon hand out `postgresql://` (or
+    `postgres://`) URLs; the app needs the asyncpg driver, which spells
+    `sslmode` as `ssl` and has no `channel_binding` option."""
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
             url = "postgresql+asyncpg://" + url[len(prefix) :]
             break
-    if url.startswith("postgresql+asyncpg://"):
-        url = url.replace("?sslmode=", "?ssl=").replace("&sslmode=", "&ssl=")
+    if url.startswith("postgresql+asyncpg://") and "?" in url:
+        base, query = url.split("?", 1)
+        params = [
+            p.replace("sslmode=", "ssl=", 1) if p.startswith("sslmode=") else p
+            for p in query.split("&")
+            if p and not p.startswith("channel_binding=")
+        ]
+        url = f"{base}?{'&'.join(params)}" if params else base
     return url

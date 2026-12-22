@@ -4,6 +4,36 @@ One entry per working session, newest first.
 
 ---
 
+## 2026-12-22 — Phase 12: free hosting, no card
+
+**Done**
+- The owner's card was declined, so everything moves to free plans (D-042):
+  - `deploy/render/Dockerfile` and `start.sh` put the web app and the API in one container;
+  - `render.yaml` defines one free web service in Frankfurt, next to the owner's Supabase project in Ireland (`eu-west-1`);
+  - the database is Supabase Free through its session pooler;
+  - a cron-job.org ping keeps the service awake;
+  - root `.dockerignore`, so secrets and local databases stay out of the image;
+  - CI builds the combined image;
+  - hosted Postgres URLs: `channel_binding` stripped.
+- Docs: `deployment-render.md` rewritten for the free path; D-042; production readiness; progress; READMEs.
+
+**Verified**
+- Combined image (632 MB) run locally in production mode against Postgres 17:
+  - migrations ran;
+  - health and jobs ok;
+  - the login page loaded;
+  - the Google redirect used the address from `RENDER_EXTERNAL_URL`;
+  - a foreign origin got 403;
+  - about 200 MB of memory;
+  - SIGTERM shut both processes down in about 1 s.
+
+  The containers, network and image were removed afterwards.
+- Backend tests and ruff.
+
+**Next:** the owner creates the Supabase project, applies the Blueprint, adds the Google redirect URI and the ping (deployment-render.md).
+
+---
+
 ## 2026-12-22 — Phase 12: everything on Render, no domain
 
 **Done**

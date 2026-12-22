@@ -307,7 +307,7 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Alternatives:** Vercel rewrites proxying `/api` to Render under one Vercel domain. That avoids the custom-domain requirement, but adds a hop, OAuth and webhooks would have to go through Vercel, and Vercel's request-size limits would affect uploads. Also considered: everything on Render (a Node service for the frontend); the frontend on Render as a static site (not possible: the app needs Next.js server features).
 - **Consequences:** Preview deployments on `*.vercel.app` can't sign in. Costs are per service (the smallest paid web service and database, plus Vercel). The `db-backup` service and `deploy.sh` (D-038) aren't used here; Render's database backups replace them. Plan names were left out of the blueprint, so Render applies its defaults; check them on the first apply.
 
-### D-041 · Everything on Render without a domain: the app forwards the API — 2026-12-22
+### D-041 · Everything on Render without a domain: the app forwards the API — 2026-12-22 — *hosting superseded by D-042; the forwarding stays*
 
 - **Context:** The owner wants to deploy everything on Render and doesn't want to buy a domain. On `*.onrender.com`, the app and the API would be two different sites to a browser. That breaks the shared sign-in cookie (D-040 needed a custom domain for this reason).
 - **Decision:**
@@ -326,3 +326,29 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
   - Node's fetch refuses `Expect: 100-continue`, which some clients send for uploads over 1 MB, so the proxy drops it. That bug was found while testing with the production image.
   - When a request is refused without its body being read, the proxy reports "too large" for bodies over 1 MB.
   - Preview deployments are not configured.
+
+### D-042 · Free hosting with no card: one Render free service, Supabase Postgres, a pinger — 2026-12-22
+
+- **Context:** The owner's card was declined, so paid Render plans (D-041) aren't possible. Everything must run on free plans that don't ask for a card.
+- **Decision:**
+  - **One free Render web service** builds `deploy/render/Dockerfile`, which holds the Next.js app and the API. `start.sh` runs the migrations, starts the API on `127.0.0.1:8000` and Next.js on `$PORT`, and ends the container if either process stops. The D-041 forwarding route now forwards to localhost.
+  - **No addresses to configure.** `APP_URL` defaults to Render's `RENDER_EXTERNAL_URL`. `FORWARDED_ALLOW_IPS=127.0.0.1`, so only the web app can set the client address.
+  - **The database is Supabase Free**, through its session pooler. That route is IPv4, which Render needs, and keeps sessions, which the advisory write lock needs. The app strips `channel_binding` from hosted URLs and maps `sslmode`.
+  - **Region: Render Frankfurt, Supabase Ireland (`eu-west-1`).** Every page makes several database queries, so the two must be close (about 25 ms apart).
+  - **No Redis.** In-memory limits are exact for one instance.
+  - **A cron-job.org ping every 10 minutes** keeps the service awake, so jobs and pollers run.
+  - **CI builds the combined image.**
+- **Why:**
+  - Render's free allowance (750 instance hours a month) keeps exactly one service awake all month, so the app and the API must share a container.
+  - Render's free Postgres expires after 30 days. Neon's free compute hours would run out with the job worker polling all day. Supabase Free is always on while it is used.
+  - The container uses about 200 MB of the 512 MB, measured locally.
+- **Alternatives:**
+  - Two free Render services: the hour allowance runs out mid-month.
+  - Hugging Face Spaces: free and roomy, but not meant for hosting a business app.
+  - Fly.io, Railway, Koyeb, Google Cloud Run and Oracle all want a card or a billing account.
+- **Consequences:**
+  - Deploys and restarts interrupt for a minute or two.
+  - No shell on the free plan: operator commands run locally against the Supabase URL.
+  - No automatic database backups on Supabase Free: export monthly.
+  - A second free service in the same Render account would run out the hours.
+  - Moving to paid plans later is a one-line change, or the D-041 two-service setup.

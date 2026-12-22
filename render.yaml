@@ -1,63 +1,39 @@
-# Render Blueprint: all of LedgerPilot on Render, no domain needed (D-041).
+# Render Blueprint: LedgerPilot on Render's free plan, no card and no domain (D-042).
 # Guide: docs/deployment-render.md. Render: New → Blueprint → this repository.
 #
-#   browser ──► ledgerpilot-app (Next.js) ──private network──► ledgerpilot-api ──► Postgres
-#                 forwards /api/v1/*                             (API + jobs)   └─► Key Value
+#   browser ──► https://<service>.onrender.com  (one container)
+#                 Next.js on $PORT ── /api/v1/* ──► API on 127.0.0.1:8000 (+ jobs)
+#                                                      └──► Supabase Postgres (free)
 #
-# The browser only ever sees the app's address, so the sign-in cookie works on
-# *.onrender.com. Values marked `sync: false` are asked for once, on creation.
+# Free web services sleep after 15 idle minutes: a free pinger (cron-job.org)
+# keeps this one awake so background jobs run. Values marked `sync: false` are
+# asked for once, on creation.
 
 services:
   - type: web
-    name: ledgerpilot-app
+    name: ledgerpilot
     runtime: docker
-    region: singapore
-    dockerContext: ./frontend
-    dockerfilePath: ./frontend/Dockerfile   # builds with NEXT_PUBLIC_API_URL=/api/v1
-    healthCheckPath: /login
-    autoDeployTrigger: checksPass           # deploy after GitHub CI passes
+    plan: free
+    region: frankfurt                        # next to the Supabase project (eu-west-1, Ireland)
+    dockerContext: .
+    dockerfilePath: ./deploy/render/Dockerfile
+    healthCheckPath: /api/v1/health          # goes through the web app to the API
+    autoDeployTrigger: checksPass            # deploy after GitHub CI passes
     envVars:
-      - key: PORT
-        value: "3000"
-      - key: API_INTERNAL_HOSTPORT          # where /api/v1/* is forwarded
-        fromService:
-          type: web
-          name: ledgerpilot-api
-          property: hostport
-
-  - type: web
-    name: ledgerpilot-api
-    runtime: docker
-    region: singapore
-    dockerContext: ./backend
-    dockerfilePath: ./backend/Dockerfile    # the last stage (`prod`) is built
-    healthCheckPath: /api/v1/health
-    preDeployCommand: alembic upgrade head
-    autoDeployTrigger: checksPass
-    envVars:
-      - key: PORT                           # the image's uvicorn listens on 8000
-        value: "8000"
+      # APP_URL defaults to RENDER_EXTERNAL_URL (this service's address); set it
+      # only when you add your own domain.
       - key: ENVIRONMENT
         value: production
       - key: LOG_JSON
         value: "true"
-      - key: JOBS_IN_PROCESS                # background jobs run inside the API
+      - key: JOBS_IN_PROCESS
         value: "true"
-      - key: GMAIL_ENABLED                  # restricted scope: off until Google verifies it
+      - key: GMAIL_ENABLED                   # restricted scope: off until Google verifies it
         value: "false"
-      # The app's public address, e.g. https://ledgerpilot-app.onrender.com (see the
-      # dashboard). The frontend, CORS, webhook and Google redirect addresses follow from it.
-      - key: APP_URL
+      # Supabase → Connect → "Session pooler" URI (IPv4; keeps sessions, which the
+      # write lock needs). postgresql:// is mapped to asyncpg by the app.
+      - key: DATABASE_URL
         sync: false
-      - key: DATABASE_URL                   # postgresql:// is mapped to asyncpg by the app
-        fromDatabase:
-          name: ledgerpilot-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: ledgerpilot-redis
-          property: connectionString
       - key: SECRET_KEY
         generateValue: true
       # Fernet key: `uv run python -m app.cli keys` on your machine. Keep a copy in a
@@ -72,18 +48,3 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
-
-  - type: keyvalue
-    name: ledgerpilot-redis
-    region: singapore
-    plan: free                              # rate-limit counters only; nothing to persist
-    maxmemoryPolicy: volatile-ttl
-    ipAllowList: []                         # reachable only from Render services
-
-databases:
-  - name: ledgerpilot-db
-    region: singapore
-    databaseName: ledgerpilot
-    user: ledgerpilot
-    postgresMajorVersion: "17"
-    ipAllowList: []                         # no access from outside Render

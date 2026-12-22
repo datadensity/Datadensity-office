@@ -430,11 +430,13 @@ Status of every phase in [plan.md](plan.md). Legend: `[x]` done · `[~]` in prog
 - [ ] Production Google OAuth client and published consent screen (owner)
 - [ ] Server, `./deploy.sh`, uptime monitor, off-server dump copies, test restore (owner)
 
-**Hosting on Render, no domain (owner's choice)** — guide: [deployment-render.md](deployment-render.md), D-041 (replaces D-040)
-- [x] `render.yaml`: `ledgerpilot-app` (Next.js), `ledgerpilot-api` (API with in-process jobs, pre-deploy migrations), Postgres 17, Key Value; Singapore; deploy after CI
-- [x] The app forwards `/api/v1/*` to the API over Render's private network (`src/app/api/v1/[...path]/route.ts`), tested with the production image
-- [x] `APP_URL` derives every backend address; Render's `postgresql://` URL accepted
-- [ ] Owner: apply the Blueprint, add the Google redirect URI, publish the consent screen
+**Hosting free with no card (owner's card was declined)** — guide: [deployment-render.md](deployment-render.md), D-042 (replaces D-040/D-041 hosting)
+- [x] `deploy/render/Dockerfile` + `start.sh`: Next.js and the API in one container; migrations at start
+- [x] `render.yaml`: one free web service in Frankfurt, next to the Supabase database in Ireland, deploys after CI
+- [x] The app forwards `/api/v1/*` to the API on localhost; `APP_URL` from `RENDER_EXTERNAL_URL`
+- [x] Supabase session pooler as the database (free, always on); hosted URL parameters handled
+- [x] Tested locally in production mode (health, sign-in redirect, origin check, 200 MB, clean shutdown); CI builds the image
+- [ ] Owner: Supabase project, Render Blueprint, Google redirect URI, cron-job.org ping
 
 **Pilot (plan §12)** — plan: [launch.md](launch.md)
 - [x] Launch criteria mapped to evidence (all built)
