@@ -18,7 +18,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
-from app.storage.schema import ROW_HASH, TabSchema
+from app.storage.schema import ROW_HASH, TabSchema, column_key
 
 Cells = dict[str, str]
 
@@ -38,6 +38,11 @@ def column_letter(index: int) -> str:
 
 def quote_tab(name: str) -> str:
     return "'" + name.replace("'", "''") + "'"
+
+
+def header_keys(row: list[str]) -> list[str]:
+    """A header row (labels or keys) as column keys."""
+    return [column_key(h) if h else "" for h in row]
 
 
 def tab_range(name: str) -> str:

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.deps import OrganizationGuard
+from app.api.deps import ArrangeDriveAfterChange, OrganizationGuard
 from app.api.routes import (
     accounting,
     approvals,
@@ -33,7 +33,7 @@ api_router.include_router(webhooks.router)
 
 # Every route here that has an {organization_id} is refused to non-members
 # before anything else runs (deps.organization_guard).
-scoped = APIRouter(dependencies=[OrganizationGuard])
+scoped = APIRouter(dependencies=[OrganizationGuard, ArrangeDriveAfterChange])
 scoped.include_router(organizations.router)
 for module_router in (
     spreadsheet.router,

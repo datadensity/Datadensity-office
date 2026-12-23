@@ -136,6 +136,8 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Cancel a synced draft → deleted in Xero.
 
 **8. Reliability**
+- [ ] Spreadsheet: visible tabs are Invoices, Expenses, Customers, Vendors, Documents with a light header and bands; no ids or row hashes show; invoices show the customer name and expenses the vendor name. Rename a customer → its name on invoices follows within a minute.
+- [ ] Drive folder: within a minute of a change it has Inbox, Customers, Vendors, Miscellaneous expenses, Other documents and Backups. An uploaded file sits in Inbox; once linked to an expense it moves to Vendors/<vendor> (or Miscellaneous expenses); an approved invoice's PDF appears in Customers/<customer>.
 - [ ] Settings → Backups → Back up now → a dated copy in the Drive folder.
 - [x] Restore a backup (owner, type RESTORE) → the old sheet is renamed "(replaced …)" and kept as a "Before a restore" row; restoring that row undoes it.
 - [ ] Settings → Spreadsheet check → Check now → no problems. Change a total in the sheet by hand → the check reports it.

@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.storage.codec import header_keys
 from tests.support import API, setup_org, sign_in
 
 LINE = {"description": "Consulting", "quantity": "2", "unit_price": "1500", "tax_rate": "18"}
@@ -24,7 +25,7 @@ def sheet(google_apis):
     def rows(tab: str) -> list[dict[str, str]]:
         (sid,) = google_apis.spreadsheets
         header, *body = google_apis.sheet(sid, tab).rows
-        return [dict(zip(header, r, strict=False)) for r in body if any(r)]
+        return [dict(zip(header_keys(header), r, strict=False)) for r in body if any(r)]
 
     return rows
 
@@ -218,7 +219,7 @@ def test_finance_needs_a_spreadsheet_and_membership(client, google):
 def test_old_spreadsheet_asks_for_repair_then_works(client, base, google_apis):
     (sid,) = google_apis.spreadsheets
     invoices = google_apis.sheet(sid, "Invoices")
-    invoices.rows[0] = [h for h in invoices.rows[0] if h != "line_set_id"]  # a schema-1 sheet
+    invoices.rows[0] = [h for h in invoices.rows[0] if h != "Line set ID"]  # a schema-1 sheet
 
     res = client.get(f"{base}/invoices")
     assert res.status_code == 409 and res.json()["error"]["code"] == "spreadsheet_needs_repair"

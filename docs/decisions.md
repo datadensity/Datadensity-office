@@ -328,4 +328,38 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Consequences:**
   - Tax is shown per line (rate and amount), not split into CGST/SGST/IGST, and lines have no HSN/SAC codes yet.
   - The built-in Helvetica font covers Latin text only: names in other scripts (e.g. Devanagari) and the ₹ sign don't print, so amounts carry the currency code. Embedding a font such as Noto Sans would fix it.
-  - The PDF is made on each download and not stored.
+  - The PDF is made on each download. Approved invoices also get a stored copy in the customer's Drive folder (D-044).
+
+### D-044 · The Drive folder is arranged by customer and vendor — 2026-12-23
+
+- **Context:** Everything sat loose in the organisation's Drive folder: the spreadsheet, every backup, every uploaded or emailed document. The owner asked for a structure with customers, vendors and miscellaneous expenses.
+- **Decision:**
+  - **Layout** (pure rules, `app/finance/drive_layout.py`): the live spreadsheet stays at the top. `Inbox/` holds documents not linked yet. `Customers/<name>/` holds documents linked to an invoice, plus invoice PDFs. `Vendors/<name>/` holds documents linked to an expense with a vendor. `Miscellaneous expenses/` holds expenses without one. `Other documents/` holds archived documents and ones read as "other". `Backups/` holds spreadsheet backups and replaced spreadsheets.
+  - **A reconcile pass** (`services/maintenance/drive_folders.py`, job `arrange_drive`) reads the books and makes Drive match: it creates missing folders, renames party folders and moves files. It is safe to repeat. Folders and PDFs are tagged with app properties (organisation and key), so a lost response never makes a duplicate.
+  - **Invoice PDFs** are saved for approved, sent, paid and cancelled invoices. A PDF is refreshed in place (same file and link) when the invoice, its customer or the invoice details change. It shows the stored status, so an invoice turning overdue doesn't rewrite the file.
+  - **Triggers:** a successful change under documents, invoices, expenses, customers, vendors, approvals, copilot, backups or the organisation itself queues a pass 20 s later (router dependency). So do document reading, approval execution, channel messages and backups. The hourly maintenance poll queues one as a safety net. Passes are deduplicated per organisation.
+- **Why:** A reconcile pass is simpler and more robust than moving files inside each action: actions stay fast and never fail because of Drive, and anything missed is fixed on the next pass.
+- **Alternatives:** Moving files inline when linking (many code paths, partial failures); year folders (offered, not chosen).
+- **Consequences:**
+  - Files arrive in the top folder and are filed within about 20 s.
+  - A file a person moves out of LedgerPilot's folders is left there.
+  - Folders of deleted parties are not removed.
+  - Each pass reads five tabs and lists the app's Drive files: about one pass an hour per organisation, plus one per burst of changes.
+
+### D-045 · The spreadsheet shows only finance data, in light colours — 2026-12-23
+
+- **Context:** The owner found the sheet hard to read: empty tabs first, technical columns (ids, versions, row hashes, JSON), a black header, and no customer or vendor names on invoices and expenses.
+- **Decision:**
+  - **Visible tabs**, in this order: Invoices, Expenses, Customers, Vendors, Documents. Line items, Messages, Approvals, AccountingSync, AuditLog and _Meta are hidden (still there, under the sheet's tab list).
+  - **Visible columns:** each tab lists its `shown` columns in `schema.py`. The rest stay in the sheet for the app but are hidden.
+  - **Headers read as labels** ("Invoice number"). `column_key` maps a label or a key back to the key, so the repository, the integrity check and repair accept both.
+  - **Light style:** a soft peach header, white and near-white row bands, light tab colours (grey for hidden tabs). It is applied when `_Meta.style_version` differs from `STYLE_VERSION`, so bumping it restyles every sheet on its next repair.
+  - **Names:** `Invoices.customer_name` and `Expenses.vendor_name` (schema 7) are saved with each record. The Drive folder pass (D-044) fills them on old rows and updates them after a rename.
+  - **Removed:** the empty Organizations, Users and Jobs tabs. Repair deletes them if empty; if someone typed into one, it is hidden instead.
+- **Why:** The sheet is both the app's storage and the owner's view of the books. Hiding, instead of moving data elsewhere, keeps one source of truth and the existing safety checks (row hash, versions) intact.
+- **Consequences:**
+  - Amounts are stored as text (RAW writes, which block formula injection), so they aren't number-formatted.
+  - After upgrading, a sheet answers "needs repair" until it is repaired once (Settings → Spreadsheet → Repair), as with every schema change.
+  - A person can still unhide anything from the sheet's menus.
+  - New rows are no longer written with Google's `values:append`. With hidden columns it guessed the table started at column B and shifted every new invoice one column right, so the app could not read it. The repository now writes each new row to an exact range below the last used row, from column A, and grows the tab when it is full. A fixed range is idempotent, so a lost response is simply retried.
+

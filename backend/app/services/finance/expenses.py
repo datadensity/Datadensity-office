@@ -196,6 +196,7 @@ class ExpenseService:
                 id=expense_id,
                 organization_id=self._org,
                 vendor_id=data.vendor_id,
+                vendor_name=vendor.name if vendor else None,
                 expense_date=data.expense_date,
                 category=data.category,
                 description=data.description,
@@ -238,6 +239,7 @@ class ExpenseService:
             changed = current.model_copy(
                 update={
                     "vendor_id": data.vendor_id,
+                    "vendor_name": vendor.name if vendor else None,
                     "expense_date": data.expense_date,
                     "category": data.category,
                     "description": data.description,

@@ -172,6 +172,7 @@ class InvoiceService:
                 organization_id=self._org,
                 invoice_number=number,
                 customer_id=customer.id,
+                customer_name=customer.name,
                 issue_date=data.issue_date,
                 due_date=due,
                 currency=currency,
@@ -213,6 +214,7 @@ class InvoiceService:
                 update={
                     "invoice_number": number,
                     "customer_id": customer.id,
+                    "customer_name": customer.name if customer else current.customer_name,
                     "issue_date": data.issue_date,
                     "due_date": self._due_date(data, customer),
                     "currency": currency,

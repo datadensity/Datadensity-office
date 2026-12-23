@@ -34,6 +34,8 @@ class Sheet:
     column_count: int = 26
     frozen: int = 0
     protections: list[str] = field(default_factory=list)
+    banding_id: int | None = None
+    hidden_columns: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -258,6 +260,14 @@ class FakeGoogleApis:
             response = self._drive_create(metadata)
             self.contents[response.json()["id"]] = content
             return response
+        if (m := re.fullmatch(r"/upload/drive/v3/files/([^/]+)", path)) and method == "PATCH":
+            f = self.files.get(m.group(1))
+            if f is None:
+                return httpx.Response(404, json={"error": {"message": "File not found"}})
+            metadata, content = body
+            f.update(metadata)
+            self.contents[f["id"]] = content
+            return httpx.Response(200, json={"id": f["id"]})
         if path == "/drive/v3/files" and method == "GET":
             return self._drive_search(query.get("q", [""])[0])
         if (m := re.fullmatch(r"/drive/v3/files/([^/]+)/copy", path)) and method == "POST":
@@ -267,7 +277,11 @@ class FakeGoogleApis:
             if f is None:
                 return httpx.Response(404, json={"error": {"message": "File not found"}})
             if method == "PATCH":
-                f.update(body)
+                f.update(body or {})
+                if add := query.get("addParents"):
+                    removed = set(",".join(query.get("removeParents", [])).split(","))
+                    f["parents"] = [p for p in f["parents"] if p not in removed] + add
+                    f["parents"] = list(dict.fromkeys(f["parents"]))
             if method == "GET" and query.get("alt") == ["media"]:
                 return httpx.Response(200, content=self.contents.get(f["id"], b""))
             return httpx.Response(200, json=f)
@@ -296,6 +310,12 @@ class FakeGoogleApis:
             if rest.startswith("/values/") and rest.endswith(":append"):
                 return httpx.Response(200, json=self._append(ss, rest[8:-7], body["values"]))
             if rest.startswith("/values/") and method == "PUT":
+                tab, r0, _, r1, _ = parse_range(rest[8:])
+                if (r1 if r1 is not None else r0) >= ss.by_title(tab).row_count:
+                    return httpx.Response(
+                        400,
+                        json={"error": {"message": f"Range ('{tab}') exceeds grid limits."}},
+                    )
                 self._write(ss, rest[8:], body["values"])
                 return httpx.Response(200, json={})
             if rest.startswith("/values/") and method == "GET":
@@ -334,6 +354,10 @@ class FakeGoogleApis:
         return response
 
     def _drive_search(self, q: str) -> httpx.Response:
+        if q == "trashed = false":
+            return httpx.Response(
+                200, json={"files": [f for f in self.files.values() if not f["trashed"]]}
+            )
         m = re.search(r"key='([^']*)' and value='([^']*)'", q)
         found = [
             f
@@ -363,6 +387,9 @@ class FakeGoogleApis:
                         {"protectedRangeId": i, "description": d, "range": {"sheetId": s.sheet_id}}
                         for i, d in enumerate(s.protections)
                     ],
+                    "bandedRanges": (
+                        [{"bandedRangeId": s.banding_id}] if s.banding_id is not None else []
+                    ),
                 }
                 for s in ss.sheets
             ],
@@ -392,6 +419,9 @@ class FakeGoogleApis:
                 grid = p.get("gridProperties", {})
                 if "hidden" in p:
                     s.hidden = p["hidden"]
+                if "index" in p:
+                    ss.sheets.remove(s)
+                    ss.sheets.insert(min(p["index"], len(ss.sheets)), s)
                 s.column_count = grid.get("columnCount", s.column_count)
                 s.frozen = grid.get("frozenRowCount", s.frozen)
             elif kind == "addProtectedRange":
@@ -405,6 +435,24 @@ class FakeGoogleApis:
                 del ss.by_id(r["sheetId"]).rows[r["startIndex"] : r["endIndex"]]
             elif kind == "repeatCell":
                 ss.by_id(spec["range"]["sheetId"])  # formatting is not modelled
+            elif kind == "addBanding":
+                br = spec["bandedRange"]
+                s = ss.by_id(br["range"]["sheetId"])
+                if s.banding_id is not None:  # as Google does
+                    raise ValueError("range already has alternating background colors")
+                s.banding_id = 1000 + s.sheet_id
+            elif kind == "updateBanding":
+                pass
+            elif kind == "appendDimension":
+                ss.by_id(spec["sheetId"]).row_count += spec["length"]
+            elif kind == "updateDimensionProperties":
+                r = spec["range"]
+                s = ss.by_id(r["sheetId"])
+                for c in range(r["startIndex"], r["endIndex"]):
+                    if spec["properties"].get("hiddenByUser"):
+                        s.hidden_columns.add(c)
+                    else:
+                        s.hidden_columns.discard(c)
             else:
                 raise ValueError(f"unsupported request {kind}")
 

@@ -53,7 +53,7 @@ async def check_integrity(
     for tab, values in zip(TABS, tables, strict=True):
         report = TabReport(tab.name)
         reports.append(report)
-        header = values[0] if values else []
+        header = codec.header_keys(values[0]) if values else []
         missing = [c for c in tab.columns if c not in header]
         if missing:
             report.add(RowIssue(1, None, f"Missing columns: {', '.join(missing)}"))

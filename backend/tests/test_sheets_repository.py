@@ -10,6 +10,7 @@ import pytest
 from app.core.errors import ConflictError, NotFoundError
 from app.models.base import BaseRecord
 from app.storage import codec
+from app.storage.codec import header_keys
 from app.storage.integrity import check_integrity
 from app.storage.schema import TAB_BY_NAME
 from app.storage.sheets_repository import SpreadsheetNeedsRepair
@@ -43,7 +44,7 @@ def rows(google_apis, ctx, tab="Invoices"):
 
 def cell(google_apis, ctx, row: int, column: str, tab="Invoices"):
     sheet_rows = rows(google_apis, ctx, tab)
-    return sheet_rows[row][sheet_rows[0].index(column)]
+    return sheet_rows[row][header_keys(sheet_rows[0]).index(column)]
 
 
 def test_round_trip_keeps_exact_values(storage, google_apis):
@@ -110,7 +111,7 @@ def test_writes_are_audited(storage, google_apis):
     ctx = storage(scenario)
     audit = rows(google_apis, ctx, "AuditLog")
     header = audit[0]
-    events = [dict(zip(header, r, strict=False)) for r in audit[1:]]
+    events = [dict(zip(header_keys(header), r, strict=False)) for r in audit[1:]]
     assert [(e["actor"], e["action"], e["entity"], e["entity_version"]) for e in events] == [
         ("user:ada", "create", "Invoices", "1"),
         ("user:ada", "update", "Invoices", "2"),
@@ -139,7 +140,9 @@ def test_manual_edits_are_read_but_flagged(storage, google_apis):
         repo = ctx.repo(Invoice, INVOICES)
         inv = await repo.create(new_invoice(ctx))
         sheet = rows(google_apis, ctx)
-        sheet[1][sheet[0].index("total")] = "2000.00"  # edited by hand in Google Sheets
+        sheet[1][header_keys(sheet[0]).index("total")] = (
+            "2000.00"  # edited by hand in Google Sheets
+        )
         assert (await repo.get(ctx.org_id, inv.id)).total == Decimal("2000.00")
         report = {
             r.tab: r for r in await check_integrity(ctx.sheets, ctx.spreadsheet_id, ctx.org_id)
@@ -155,7 +158,7 @@ def test_bad_rows_are_skipped_and_reported(storage, google_apis):
         good = await repo.create(new_invoice(ctx))
         bad = await repo.create(new_invoice(ctx, invoice_number="INV-2"))
         sheet = rows(google_apis, ctx)
-        sheet[2][sheet[0].index("total")] = "lots"  # unparseable amount
+        sheet[2][header_keys(sheet[0]).index("total")] = "lots"  # unparseable amount
         sheet.append(list(sheet[1]))  # a copied row: duplicate id
         assert [i.id for i in await repo.list(ctx.org_id)] == [good.id, good.id]
         with pytest.raises(ConflictError, match="Duplicate"):
@@ -184,32 +187,62 @@ def test_other_organisations_rows_are_invisible(storage):
     storage(scenario)
 
 
-def test_append_that_succeeded_despite_an_error_is_not_duplicated(storage, google_apis):
+def test_a_lost_write_response_does_not_duplicate_the_row(storage, google_apis):
     async def scenario(ctx):
         repo = ctx.repo(Invoice, INVOICES)
-        google_apis.fail("POST", "'Invoices':append", status=503, after_apply=True)
+        google_apis.fail("PUT", "'Invoices'!A2", status=503, after_apply=True)
+        await repo.create(new_invoice(ctx))
+        return ctx
+
+    ctx = storage(scenario)
+    assert len(rows(google_apis, ctx)) == 2  # header + one row, rewritten in place
+
+
+def test_a_failed_write_is_retried(storage, google_apis):
+    async def scenario(ctx):
+        repo = ctx.repo(Invoice, INVOICES)
+        google_apis.fail("PUT", "'Invoices'!A2", status=503, times=2)
         await repo.create(new_invoice(ctx))
         return ctx
 
     ctx = storage(scenario)
     assert len(rows(google_apis, ctx)) == 2
-    assert google_apis.count("POST", "'Invoices':append") == 1
 
 
-def test_append_that_failed_is_retried(storage, google_apis):
+def test_new_rows_start_in_column_a_below_the_last_used_row(storage, google_apis):
+    """Google's append guessed the table started at column B once (D-045)."""
+
     async def scenario(ctx):
         repo = ctx.repo(Invoice, INVOICES)
-        google_apis.fail("POST", "'Invoices':append", status=503, times=2)
         await repo.create(new_invoice(ctx))
+        rows(google_apis, ctx).append([])  # a blank row a person left
+        rows(google_apis, ctx).append(["", "a note in column B"])
+        second = await repo.create(new_invoice(ctx, invoice_number="INV-2"))
+        return ctx, second
+
+    ctx, second = storage(scenario)
+    sheet = rows(google_apis, ctx)
+    assert sheet[4][0] == str(second.id)  # row 5, column A
+    assert sheet[3][1] == "a note in column B"  # untouched
+
+
+def test_a_full_tab_grows(storage, google_apis):
+    async def scenario(ctx):
+        google_apis.sheet(ctx.spreadsheet_id, "Invoices").row_count = 2
+        repo = ctx.repo(Invoice, INVOICES)
+        await repo.create(new_invoice(ctx))
+        await repo.create(new_invoice(ctx, invoice_number="INV-2"))
         return ctx
 
     ctx = storage(scenario)
-    assert len(rows(google_apis, ctx)) == 2
+    assert len(rows(google_apis, ctx)) == 3
+    assert google_apis.sheet(ctx.spreadsheet_id, "Invoices").row_count > 3
 
 
 def test_missing_columns_ask_for_repair(storage, google_apis):
     async def scenario(ctx):
-        rows(google_apis, ctx)[0].remove("total")
+        header = rows(google_apis, ctx)[0]
+        header.pop(header_keys(header).index("total"))
         with pytest.raises(SpreadsheetNeedsRepair):
             await ctx.repo(Invoice, INVOICES).list(ctx.org_id)
 

@@ -30,7 +30,8 @@ from app.integrations.google_oauth import GoogleOAuthClient
 from app.integrations.slack import SlackClient
 from app.integrations.whatsapp import WhatsAppClient
 from app.integrations.xero import XeroAdapter
-from app.jobs.queue import JobQueue
+from app.jobs.queue import ClaimedJob, JobQueue
+from app.jobs.worker import Handler as JobHandler
 from app.jobs.worker import JobError, JobWorker
 from app.services.accounting.events import ACCOUNTING_SYNC
 from app.services.accounting.jobs import AccountingPoller, AccountingSyncJob
@@ -45,11 +46,14 @@ from app.services.documents.service import PROCESS_DOCUMENT
 from app.services.documents.store import DriveDocumentStore
 from app.services.google_credential_service import GoogleCredentialService
 from app.services.maintenance.backups import BackupService
+from app.services.maintenance.drive_events import ARRANGE_DRIVE, queue_arrange
+from app.services.maintenance.drive_folders import DriveFolders
 from app.services.maintenance.housekeeping import Housekeeping
 from app.services.maintenance.integrity import IntegrityService
 from app.services.maintenance.scheduler import (
     INTEGRITY_CHECK,
     SPREADSHEET_BACKUP,
+    ArrangeDriveJob,
     BackupJob,
     IntegrityJob,
     Maintenance,
@@ -63,6 +67,16 @@ SYSTEM_ACTOR = "system:document-reader"
 Poller = GmailPoller | AccountingPoller | MaintenancePoller
 APPROVALS_ACTOR = "system:approvals"
 ACCOUNTING_ACTOR = "system:accounting"
+
+
+def _then_arrange(queue: JobQueue, handler: JobHandler) -> JobHandler:
+    """After a job that may add, link or change records, tidy the Drive folder."""
+
+    async def run(job: ClaimedJob) -> None:
+        await handler(job)
+        await queue_arrange(queue, job.organization_id)
+
+    return run
 
 
 @dataclass
@@ -102,6 +116,7 @@ class Runtime:
                 org=org,
                 backups=BackupService(db, self.workspace, spreadsheets, self.write_lock),
                 integrity=IntegrityService(db, spreadsheets),
+                drive=DriveFolders(db, self.workspace, spreadsheets),
             )
 
     @contextlib.asynccontextmanager
@@ -147,18 +162,20 @@ class Runtime:
             frontend_url=frontend,
             max_bytes=self.settings.max_upload_mb * 1024 * 1024,
         )
+        then_arrange = functools.partial(_then_arrange, self.job_queue)
         return JobWorker(
             self.job_queue,
             {
-                PROCESS_DOCUMENT: processor,
-                EXECUTE_APPROVAL: executor,
-                PROCESS_MESSAGE: pipeline,
+                PROCESS_DOCUMENT: then_arrange(processor),
+                EXECUTE_APPROVAL: then_arrange(executor),
+                PROCESS_MESSAGE: then_arrange(pipeline),
                 GMAIL_SYNC: GmailSync(self.channels, self.job_queue),
                 NOTIFY_APPROVAL: ApprovalNotifier(self.open_organization, self.channels, frontend),
-                CHANNEL_DECISION: ChannelDecider(
-                    self.open_organization, self.channels, self.job_queue
+                CHANNEL_DECISION: then_arrange(
+                    ChannelDecider(self.open_organization, self.channels, self.job_queue)
                 ),
-                SPREADSHEET_BACKUP: BackupJob(self.open_maintenance),
+                SPREADSHEET_BACKUP: then_arrange(BackupJob(self.open_maintenance)),
+                ARRANGE_DRIVE: ArrangeDriveJob(self.open_maintenance),
                 INTEGRITY_CHECK: IntegrityJob(self.open_maintenance),
                 ACCOUNTING_SYNC: AccountingSyncJob(
                     functools.partial(self.open_organization, actor=ACCOUNTING_ACTOR),

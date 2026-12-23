@@ -5,6 +5,7 @@ from sqlalchemy import update
 
 from app.db.base import utc_now
 from app.db.models import Job
+from app.storage.codec import header_keys
 from tests.support import API, setup_org, sign_in
 
 LINE = {"description": "Consulting", "quantity": "2", "unit_price": "1500", "tax_rate": "18"}
@@ -27,7 +28,7 @@ def sheet(google_apis):
     def rows(tab: str) -> list[dict[str, str]]:
         (sid,) = google_apis.spreadsheets
         header, *body = google_apis.sheet(sid, tab).rows
-        return [dict(zip(header, r, strict=False)) for r in body if any(r)]
+        return [dict(zip(header_keys(header), r, strict=False)) for r in body if any(r)]
 
     return rows
 
@@ -118,9 +119,9 @@ def test_four_eyes_review_and_approval(client, google, base, org, sheet, jobs, d
         "2",
     )
     make_due(db)
-    # The backup execution, the submitted / decided notices and the accounting
-    # sync (nothing is connected, so they send nothing).
-    assert jobs() == 4
+    # The backup execution, the submitted / decided notices, the accounting
+    # sync (nothing is connected, so they send nothing) and a Drive folder pass.
+    assert jobs() == 5
     assert client.get(f"{base}/invoices/{inv['id']}").json()["version"] == 3
 
 
@@ -157,7 +158,7 @@ def test_failed_execution_is_retried_by_the_backup_job(client, base, google_apis
     assert [i["id"] for i in client.get(f"{base}/approvals?group=execution").json()] == [item["id"]]
 
     make_due(db)
-    assert jobs() == 4  # the backup execution, the two notices, the accounting sync
+    assert jobs() == 5  # backup execution, two notices, accounting sync, drive pass
     done = client.get(f"{base}/approvals/{item['id']}").json()
     assert (done["status"], done["attempts"]) == ("COMPLETED", 2)
     assert done["invoice"]["status"] == "APPROVED"

@@ -3,7 +3,16 @@ import uuid
 from sqlalchemy import select
 
 from app.db.models import GoogleCredential, Membership, Role, User
-from app.storage.schema import ALL_TABS, META_TAB, PROTECTION_DESCRIPTION, SCHEMA_VERSION, TABS
+from app.storage.schema import (
+    ALL_TABS,
+    META_TAB,
+    PROTECTION_DESCRIPTION,
+    SCHEMA_VERSION,
+    STYLE_VERSION,
+    TABS,
+    TabSchema,
+    column_label,
+)
 from tests.support import API, setup_org, sign_in
 
 
@@ -13,6 +22,12 @@ def url(org):
 
 def provision(client, org):
     return client.post(url(org))
+
+
+def labels(tab: TabSchema) -> list[str]:
+    if tab is META_TAB:
+        return list(tab.columns)
+    return [column_label(c) for c in tab.columns]
 
 
 def only_spreadsheet(apis):
@@ -52,14 +67,27 @@ def test_provisioning_creates_folder_spreadsheet_and_all_tabs(client, google, go
     assert [s.title for s in ss.sheets] == [t.name for t in ALL_TABS]  # default Sheet1 removed
     for tab in ALL_TABS:
         sheet = ss.by_title(tab.name)
-        assert sheet.rows[0] == list(tab.columns)
+        assert sheet.rows[0] == labels(tab)
         assert sheet.frozen == 1
         assert sheet.protections == [PROTECTION_DESCRIPTION]
-        assert sheet.hidden is tab.hidden
+        assert sheet.hidden is tab.is_hidden
+        if not tab.is_hidden:
+            shown = {i for i, c in enumerate(tab.columns) if c in tab.shown}
+            assert sheet.banding_id is not None
+            assert sheet.hidden_columns == set(range(len(tab.columns))) - shown
+    visible = [s.title for s in ss.sheets if not s.hidden]
+    assert visible == ["Invoices", "Expenses", "Customers", "Vendors", "Documents"]
+    invoices = ss.by_title("Invoices")
+    assert invoices.rows[0][:3] == ["ID", "Organization ID", "Version"]
+    assert {invoices.rows[0][i] for i in range(len(invoices.rows[0]))} - {
+        invoices.rows[0][i] for i in invoices.hidden_columns
+    } >= {"Invoice number", "Customer name", "Total", "Amount paid"}
+    assert "Row hash" in [invoices.rows[0][i] for i in invoices.hidden_columns]
 
     meta = dict(row for row in ss.by_title(META_TAB.name).rows[1:])
     assert meta["organization_id"] == org["id"]
     assert meta["schema_version"] == str(SCHEMA_VERSION)
+    assert meta["style_version"] == str(STYLE_VERSION)
 
     assert (
         client.get(f"{API}/organizations/{org['id']}").json()["spreadsheet_url"]
@@ -86,7 +114,7 @@ def test_repair_restores_missing_tabs_and_columns_without_touching_data(
 
     ss.sheets.remove(ss.by_title("Vendors"))
     customers = ss.by_title("Customers")
-    customers.rows[0] = customers.rows[0][:-3]  # drop created_at, updated_at, row_hash headers
+    customers.rows[0] = customers.rows[0][:-3]  # drop the created, updated and row hash headers
     customers.rows.append(["keep-me"])
 
     status = client.get(url(org)).json()
@@ -95,10 +123,8 @@ def test_repair_restores_missing_tabs_and_columns_without_touching_data(
     assert any("Customers" in i and "row_hash" in i for i in status["issues"])
 
     assert provision(client, org).json()["state"] == "ready"
-    assert ss.by_title("Vendors").rows[0] == list(
-        next(t for t in TABS if t.name == "Vendors").columns
-    )
-    assert customers.rows[0] == list(next(t for t in TABS if t.name == "Customers").columns)
+    assert ss.by_title("Vendors").rows[0] == labels(next(t for t in TABS if t.name == "Vendors"))
+    assert customers.rows[0] == labels(next(t for t in TABS if t.name == "Customers"))
     assert customers.rows[1] == ["keep-me"]
 
 
@@ -177,3 +203,41 @@ def test_integrity_check_on_clean_spreadsheet(client, google):
     report = client.post(f"{url(org)}/integrity-check").json()
     assert report["ok"] is True
     assert {t["tab"] for t in report["tabs"]} == {t.name for t in TABS}
+
+
+def test_older_sheets_get_labels_light_styling_and_lose_empty_tabs(client, google, google_apis):
+    """A sheet made before D-045: key headers, empty Organizations / Users tabs,
+    and a Jobs tab someone typed into."""
+    from tests.fake_google_apis import Sheet
+
+    org = setup_org(client, google)
+    provision(client, org)
+    ss = google_apis.spreadsheets[only_spreadsheet(google_apis)]
+    invoices = ss.by_title("Invoices")
+    invoices.rows[0] = list(next(t for t in TABS if t.name == "Invoices").columns)
+    invoices.rows.append(["kept"])
+    ss.sheets += [
+        Sheet(101, "Organizations", rows=[["id", "name"]]),
+        Sheet(102, "Users", rows=[["id", "email"]]),
+        Sheet(114, "Jobs", rows=[["id"], ["a note"]]),
+    ]
+    meta = ss.by_title(META_TAB.name)
+    meta.rows = [r for r in meta.rows if r and r[0] != "style_version"]
+
+    assert provision(client, org).json()["state"] == "ready"
+    assert invoices.rows[0][3] == "Status" and invoices.rows[1] == ["kept"]
+    titles = [s.title for s in ss.sheets]
+    assert "Organizations" not in titles and "Users" not in titles
+    assert ss.by_title("Jobs").hidden  # holds something: hidden, not deleted
+    assert [s.title for s in ss.sheets if not s.hidden][0] == "Invoices"
+
+
+def test_restyling_updates_existing_bands_instead_of_adding_more(client, google, google_apis):
+    from app.storage.sheets_client import METADATA_FIELDS
+
+    assert "bandedRanges(bandedRangeId)" in METADATA_FIELDS  # or repair can't see them
+    org = setup_org(client, google)
+    provision(client, org)
+    meta = google_apis.spreadsheets[only_spreadsheet(google_apis)].by_title(META_TAB.name)
+    meta.rows = [r for r in meta.rows if r and r[0] != "style_version"]  # an older style
+    assert provision(client, org).json()["state"] == "ready"

@@ -7,6 +7,10 @@ Rules (decisions.md D-015):
   new one and migrate data in code. Bump SCHEMA_VERSION when you add anything.
 - Every business tab starts with the common record fields and ends with the
   audit fields and `row_hash` (manual-edit detection).
+- Headers are shown as labels ("Invoice number" for `invoice_number`, D-045);
+  `column_key` turns either form back into the key.
+- Only `shown` columns are visible; the rest (ids, versions, row hashes) stay
+  in the sheet for the app but are hidden. A tab with nothing shown is hidden.
 """
 
 from dataclasses import dataclass
@@ -17,7 +21,10 @@ from dataclasses import dataclass
 #   attempts, history
 # · 5 Messages: the unified channel message (Phase 8); Documents.message_id
 # · 6 AccountingSync.entity_version, external_number, attempts, failures, history (Phase 10)
-SCHEMA_VERSION = 6
+# · 7 Invoices.customer_name, Expenses.vendor_name; Organizations, Users, Jobs tabs dropped
+SCHEMA_VERSION = 7
+# Bump to re-apply colours, column visibility, labels and tab order to every sheet.
+STYLE_VERSION = 2  # 2: black text everywhere
 SPREADSHEET_TITLE = "LedgerPilot Finance DB"
 FOLDER_NAME_PREFIX = "LedgerPilot"
 PROTECTION_DESCRIPTION = "Managed by LedgerPilot. Edits here may be overwritten or flagged."
@@ -34,6 +41,11 @@ class TabSchema:
     # Fixed IDs make provisioning requests deterministic (and testable).
     sheet_id: int
     hidden: bool = False
+    shown: tuple[str, ...] = ()  # visible columns, in schema order
+
+    @property
+    def is_hidden(self) -> bool:
+        return self.hidden or not self.shown
 
     @property
     def data_columns(self) -> tuple[str, ...]:
@@ -41,8 +53,26 @@ class TabSchema:
         return tuple(c for c in self.columns if c != ROW_HASH)
 
 
-def _tab(name: str, sheet_id: int, *fields: str) -> TabSchema:
-    return TabSchema(name, COMMON_HEAD + fields + COMMON_TAIL, sheet_id)
+def _tab(name: str, sheet_id: int, *fields: str, shown: tuple[str, ...] = ()) -> TabSchema:
+    columns = COMMON_HEAD + fields + COMMON_TAIL
+    unknown = set(shown) - set(columns)
+    assert not unknown, f"{name}: shown columns not in the tab: {unknown}"
+    return TabSchema(name, columns, sheet_id, shown=shown)
+
+
+UPPER_WORDS = {"id": "ID"}
+
+
+def column_label(key: str) -> str:
+    """`invoice_number` -> "Invoice number"; `tax_id` -> "Tax ID"."""
+    words = [UPPER_WORDS.get(w, w) for w in key.split("_")]
+    text = " ".join(words)
+    return text[:1].upper() + text[1:]
+
+
+def column_key(header: str) -> str:
+    """A header cell, label or key, back to the key."""
+    return header.strip().lower().replace(" ", "_")
 
 
 _LINE_ITEM = (
@@ -57,32 +87,7 @@ _LINE_ITEM = (
 )
 
 TABS: tuple[TabSchema, ...] = (
-    _tab("Organizations", 101, "name", "base_currency", "timezone"),
-    _tab("Users", 102, "email", "name", "role"),
-    _tab(
-        "Customers",
-        103,
-        "name",
-        "email",
-        "phone",
-        "billing_address",
-        "tax_id",
-        "currency",
-        "payment_terms_days",
-        "notes",
-    ),
-    _tab(
-        "Vendors",
-        104,
-        "name",
-        "email",
-        "phone",
-        "address",
-        "tax_id",
-        "currency",
-        "payment_terms_days",
-        "notes",
-    ),
+    # Visible, in this order: the finance data.
     _tab(
         "Invoices",
         105,
@@ -98,8 +103,21 @@ TABS: tuple[TabSchema, ...] = (
         "notes",
         "document_id",
         "line_set_id",
+        "customer_name",
+        shown=(
+            "status",
+            "invoice_number",
+            "issue_date",
+            "due_date",
+            "currency",
+            "subtotal",
+            "tax_total",
+            "total",
+            "amount_paid",
+            "notes",
+            "customer_name",
+        ),
     ),
-    _tab("InvoiceItems", 106, "invoice_id", "line_set_id", *_LINE_ITEM),
     _tab(
         "Expenses",
         107,
@@ -115,8 +133,65 @@ TABS: tuple[TabSchema, ...] = (
         "document_id",
         "line_set_id",
         "reference",
+        "vendor_name",
+        shown=(
+            "status",
+            "expense_date",
+            "category",
+            "description",
+            "currency",
+            "subtotal",
+            "tax_total",
+            "total",
+            "payment_status",
+            "reference",
+            "vendor_name",
+        ),
     ),
-    _tab("ExpenseItems", 108, "expense_id", "line_set_id", *_LINE_ITEM),
+    _tab(
+        "Customers",
+        103,
+        "name",
+        "email",
+        "phone",
+        "billing_address",
+        "tax_id",
+        "currency",
+        "payment_terms_days",
+        "notes",
+        shown=(
+            "name",
+            "email",
+            "phone",
+            "billing_address",
+            "tax_id",
+            "currency",
+            "payment_terms_days",
+            "notes",
+        ),
+    ),
+    _tab(
+        "Vendors",
+        104,
+        "name",
+        "email",
+        "phone",
+        "address",
+        "tax_id",
+        "currency",
+        "payment_terms_days",
+        "notes",
+        shown=(
+            "name",
+            "email",
+            "phone",
+            "address",
+            "tax_id",
+            "currency",
+            "payment_terms_days",
+            "notes",
+        ),
+    ),
     _tab(
         "Documents",
         109,
@@ -133,7 +208,11 @@ TABS: tuple[TabSchema, ...] = (
         "processing_error",
         "processed_at",
         "message_id",
+        shown=("file_name", "category", "processing_status", "linked_entity", "created_at"),
     ),
+    # Hidden: what the app keeps for itself.
+    _tab("InvoiceItems", 106, "invoice_id", "line_set_id", *_LINE_ITEM),
+    _tab("ExpenseItems", 108, "expense_id", "line_set_id", *_LINE_ITEM),
     _tab(
         "Messages",
         110,
@@ -197,17 +276,10 @@ TABS: tuple[TabSchema, ...] = (
         "history",
     ),
     _tab("AuditLog", 113, "actor", "action", "entity", "entity_id", "entity_version", "changes"),
-    _tab(
-        "Jobs",
-        114,
-        "job_type",
-        "payload",
-        "attempts",
-        "last_error",
-        "run_after",
-        "finished_at",
-    ),
 )
+
+# Tabs earlier versions made that hold nothing: removed when empty, else hidden.
+RETIRED_TABS = ("Organizations", "Users", "Jobs")
 
 META_TAB = TabSchema("_Meta", ("key", "value"), 199, hidden=True)
 

@@ -21,18 +21,35 @@ from app.storage.schema import (
     FOLDER_NAME_PREFIX,
     META_TAB,
     PROTECTION_DESCRIPTION,
+    RETIRED_TABS,
     SCHEMA_VERSION,
     SPREADSHEET_TITLE,
+    STYLE_VERSION,
     TabSchema,
+    column_label,
 )
 from app.storage.sheets_client import Rows, SheetsClient
 
 DEFAULT_ROWS = 1000
 MIN_COLUMNS = 26
-HEADER_BG = {"red": 0.0, "green": 0.0, "blue": 0.0}
-HEADER_FG = {"red": 1.0, "green": 1.0, "blue": 1.0}
-TAB_COLOR = {"red": 1.0, "green": 0.416, "blue": 0.0}  # #ff6a00
 DEFAULT_SHEET_TITLES = {"Sheet1", "Sheet 1"}
+
+
+def _rgb(hex_colour: str) -> dict[str, float]:
+    h = hex_colour.lstrip("#")
+    return {k: int(h[i : i + 2], 16) / 255 for k, i in (("red", 0), ("green", 2), ("blue", 4))}
+
+
+# Light and quiet (D-045): a soft peach header, white and near-white bands.
+HEADER_BG = _rgb("#fce8d6")
+TEXT = _rgb("#000000")
+BAND_FIRST = _rgb("#ffffff")
+BAND_SECOND = _rgb("#fbf8f5")
+TAB_COLOR = _rgb("#f6b26b")
+HIDDEN_TAB_COLOR = _rgb("#cccccc")
+COLUMN_WIDTH = 140
+WIDE_COLUMNS = {"notes", "description", "billing_address", "address", "file_name"}
+WIDE_WIDTH = 260
 
 
 @dataclass
@@ -56,11 +73,13 @@ class SheetInfo:
     column_count: int
     frozen_rows: int
     protected: bool
+    banding_id: int | None
 
     @classmethod
     def from_api(cls, sheet: dict[str, Any]) -> "SheetInfo":
         props = sheet.get("properties", {})
         grid = props.get("gridProperties", {})
+        bands = sheet.get("bandedRanges") or []
         return cls(
             sheet_id=int(props.get("sheetId", 0)),
             title=props.get("title", ""),
@@ -72,6 +91,7 @@ class SheetInfo:
                 p.get("description") == PROTECTION_DESCRIPTION
                 for p in sheet.get("protectedRanges", [])
             ),
+            banding_id=int(bands[0]["bandedRangeId"]) if bands else None,
         )
 
 
@@ -87,6 +107,7 @@ def meta_rows(organization_id: str, provisioned_at: str) -> Rows:
         ["organization_id", organization_id],
         ["provisioned_at", provisioned_at],
         ["repaired_at", datetime.now(UTC).isoformat()],
+        ["style_version", str(STYLE_VERSION)],
     ]
 
 
@@ -97,7 +118,10 @@ def plan_repair(
     organization_id: str,
     *,
     fresh: bool = False,
+    retired_with_data: frozenset[str] = frozenset(),
 ) -> RepairPlan:
+    """`headers` are the first rows of the tabs as they are (labels or keys).
+    `retired_with_data` names retired tabs that still hold rows."""
     plan = RepairPlan()
     sheets = sheets_by_title(metadata)
     used_ids = {s.sheet_id for s in sheets.values()}
@@ -111,19 +135,23 @@ def plan_repair(
     if plan.blocking:
         return plan
 
-    for tab in ALL_TABS:
+    restyle = fresh or meta.get("style_version") != str(STYLE_VERSION)
+    styles: list[dict[str, Any]] = []
+    for index, tab in enumerate(ALL_TABS):
         existing = sheets.get(tab.name)
         if existing is None:
             sheet_id = tab.sheet_id if tab.sheet_id not in used_ids else max(used_ids) + 1
             used_ids.add(sheet_id)
-            if not fresh and not tab.hidden:
+            if not fresh and not tab.is_hidden:
                 plan.issues.append(f"Missing worksheet '{tab.name}'.")
             plan.requests.append(_add_sheet(tab, sheet_id))
-            plan.values.append((_header_range(tab.name, 0, len(tab.columns)), [list(tab.columns)]))
-            plan.requests += _decorate(tab, sheet_id)
+            plan.values.append(_header_values(tab, [], list(tab.columns)))
+            plan.requests.append(_protect(sheet_id))
+            styles += _style(tab, sheet_id, index, list(tab.columns), banding_id=None)
             continue
 
-        header = headers.get(tab.name, [])
+        raw = headers.get(tab.name, [])
+        header = codec.header_keys(raw)
         duplicates = sorted({h for h in header if h and header.count(h) > 1})
         if duplicates:
             plan.blocking.append(
@@ -133,30 +161,59 @@ def plan_repair(
 
         missing = [c for c in tab.columns if c not in header]
         if missing:
-            if header and not tab.hidden:
+            if header and not tab.is_hidden:
                 plan.issues.append(f"'{tab.name}' is missing columns: {', '.join(missing)}.")
-            elif not header and not tab.hidden:
+            elif not header and not tab.is_hidden:
                 plan.issues.append(f"'{tab.name}' has no header row.")
             needed = len(header) + len(missing)
             if existing.column_count < needed:
                 plan.requests.append(_set_columns(existing.sheet_id, needed))
-            plan.values.append((_header_range(tab.name, len(header), len(missing)), [missing]))
+        final = header + missing
+        if missing or raw != _labels(final, raw):
+            plan.values.append(_header_values(tab, raw, final))
+        if not existing.protected:
+            plan.requests.append(_protect(existing.sheet_id))
+        if restyle or missing or existing.frozen_rows != 1 or existing.hidden != tab.is_hidden:
+            styles += _style(tab, existing.sheet_id, index, final, banding_id=existing.banding_id)
 
-        if existing.frozen_rows != 1 or not existing.protected or existing.hidden != tab.hidden:
-            plan.requests += _decorate(tab, existing.sheet_id, protect=not existing.protected)
+    for title in RETIRED_TABS:
+        if (retired := sheets.get(title)) is None:
+            continue
+        if title in retired_with_data:
+            if not retired.hidden:
+                styles.append(_sheet_properties(retired.sheet_id, hidden=True))
+        else:
+            plan.requests.append({"deleteSheet": {"sheetId": retired.sheet_id}})
 
     if fresh:
         for title, sheet in sheets.items():
             if title in DEFAULT_SHEET_TITLES:
                 plan.requests.append({"deleteSheet": {"sheetId": sheet.sheet_id}})
 
+    plan.requests += styles
     plan.values.append(
         (
-            f"{codec.quote_tab(META_TAB.name)}!A1:B6",
+            f"{codec.quote_tab(META_TAB.name)}!A1:B7",
             meta_rows(organization_id, meta.get("provisioned_at") or datetime.now(UTC).isoformat()),
         )
     )
     return plan
+
+
+def _labels(keys: list[str], raw: list[str]) -> list[str]:
+    """The header as it should read: labels for known columns, anything a
+    person added kept as typed."""
+    known = {c for t in ALL_TABS for c in t.columns}
+    out = []
+    for i, key in enumerate(keys):
+        typed = raw[i] if i < len(raw) else ""
+        out.append(column_label(key) if key in known else typed)
+    return out
+
+
+def _header_values(tab: TabSchema, raw: list[str], keys: list[str]) -> tuple[str, Rows]:
+    row = list(keys) if tab.name == META_TAB.name else _labels(keys, raw)
+    return _header_range(tab.name, 0, len(row)), [row]
 
 
 def _header_range(tab_name: str, start: int, width: int) -> str:
@@ -170,8 +227,7 @@ def _add_sheet(tab: TabSchema, sheet_id: int) -> dict[str, Any]:
             "properties": {
                 "sheetId": sheet_id,
                 "title": tab.name,
-                "hidden": tab.hidden,
-                "tabColorStyle": {"rgbColor": TAB_COLOR},
+                "hidden": tab.is_hidden,
                 "gridProperties": {
                     "rowCount": DEFAULT_ROWS,
                     "columnCount": max(MIN_COLUMNS, len(tab.columns)),
@@ -191,18 +247,45 @@ def _set_columns(sheet_id: int, count: int) -> dict[str, Any]:
     }
 
 
-def _decorate(tab: TabSchema, sheet_id: int, *, protect: bool = True) -> list[dict[str, Any]]:
-    """Frozen, styled header; tab colour; hidden state; warn-on-edit protection."""
-    requests: list[dict[str, Any]] = [
-        {
-            "updateSheetProperties": {
-                "properties": {
-                    "sheetId": sheet_id,
-                    "hidden": tab.hidden,
-                    "tabColorStyle": {"rgbColor": TAB_COLOR},
-                    "gridProperties": {"frozenRowCount": 1},
-                },
-                "fields": "hidden,tabColorStyle,gridProperties.frozenRowCount",
+def _protect(sheet_id: int) -> dict[str, Any]:
+    # warningOnly: the owner can still edit (it's their spreadsheet) but is
+    # warned first. Manual edits are then caught by row_hash.
+    return {
+        "addProtectedRange": {
+            "protectedRange": {
+                "range": {"sheetId": sheet_id},
+                "description": PROTECTION_DESCRIPTION,
+                "warningOnly": True,
+            }
+        }
+    }
+
+
+def _sheet_properties(sheet_id: int, *, hidden: bool, index: int | None = None) -> dict[str, Any]:
+    props: dict[str, Any] = {
+        "sheetId": sheet_id,
+        "hidden": hidden,
+        "tabColorStyle": {"rgbColor": HIDDEN_TAB_COLOR if hidden else TAB_COLOR},
+        "gridProperties": {"frozenRowCount": 1},
+    }
+    fields = "hidden,tabColorStyle,gridProperties.frozenRowCount"
+    if index is not None:
+        props["index"] = index
+        fields += ",index"
+    return {"updateSheetProperties": {"properties": props, "fields": fields}}
+
+
+def _style(
+    tab: TabSchema, sheet_id: int, index: int, header: list[str], *, banding_id: int | None
+) -> list[dict[str, Any]]:
+    """Order, visibility, light header and bands, and which columns show."""
+    requests = [
+        _sheet_properties(sheet_id, hidden=tab.is_hidden, index=index),
+        {  # black text on every cell (older sheets had white header text)
+            "repeatCell": {
+                "range": {"sheetId": sheet_id},
+                "cell": {"userEnteredFormat": {"textFormat": {"foregroundColor": TEXT}}},
+                "fields": "userEnteredFormat.textFormat.foregroundColor",
             }
         },
         {
@@ -211,24 +294,59 @@ def _decorate(tab: TabSchema, sheet_id: int, *, protect: bool = True) -> list[di
                 "cell": {
                     "userEnteredFormat": {
                         "backgroundColor": HEADER_BG,
-                        "textFormat": {"foregroundColor": HEADER_FG, "bold": True},
+                        "textFormat": {"foregroundColor": TEXT, "bold": True},
+                        "verticalAlignment": "MIDDLE",
                     }
                 },
-                "fields": "userEnteredFormat(backgroundColor,textFormat)",
+                "fields": "userEnteredFormat(backgroundColor,textFormat,verticalAlignment)",
             }
         },
     ]
-    if protect:
-        # warningOnly: the owner can still edit (it's their spreadsheet) but is
-        # warned first. Manual edits are then caught by row_hash.
+    if tab.is_hidden:
+        return requests
+    bands = {
+        "range": {
+            "sheetId": sheet_id,
+            "startRowIndex": 0,
+            "startColumnIndex": 0,
+            "endColumnIndex": len(header),
+        },
+        "rowProperties": {
+            "headerColor": HEADER_BG,
+            "firstBandColor": BAND_FIRST,
+            "secondBandColor": BAND_SECOND,
+        },
+    }
+    if banding_id is None:
+        requests.append({"addBanding": {"bandedRange": bands}})
+    else:
         requests.append(
             {
-                "addProtectedRange": {
-                    "protectedRange": {
-                        "range": {"sheetId": sheet_id},
-                        "description": PROTECTION_DESCRIPTION,
-                        "warningOnly": True,
-                    }
+                "updateBanding": {
+                    "bandedRange": {"bandedRangeId": banding_id, **bands},
+                    "fields": "range,rowProperties",
+                }
+            }
+        )
+    shown = set(tab.shown)
+    for column, key in enumerate(header):
+        visible = key in shown
+        properties: dict[str, Any] = {"hiddenByUser": not visible}
+        fields = "hiddenByUser"
+        if visible:
+            properties["pixelSize"] = WIDE_WIDTH if key in WIDE_COLUMNS else COLUMN_WIDTH
+            fields += ",pixelSize"
+        requests.append(
+            {
+                "updateDimensionProperties": {
+                    "range": {
+                        "sheetId": sheet_id,
+                        "dimension": "COLUMNS",
+                        "startIndex": column,
+                        "endIndex": column + 1,
+                    },
+                    "properties": properties,
+                    "fields": fields,
                 }
             }
         )
@@ -273,15 +391,28 @@ class SheetsProvisioner:
         present = sheets_by_title(metadata)
         tabs = [t for t in ALL_TABS if t.name in present]
         ranges = [f"{codec.quote_tab(t.name)}!1:1" for t in tabs]
+        retired = [t for t in RETIRED_TABS if t in present]
+        ranges += [f"{codec.quote_tab(t)}!A2:Z" for t in retired]
         has_meta = META_TAB.name in present
         if has_meta:
             ranges.append(f"{codec.quote_tab(META_TAB.name)}!A1:B20")
-        results = await self._sheets.batch_get(spreadsheet_id, ranges)
+        results = await self._sheets.batch_get(spreadsheet_id, ranges) if ranges else []
         headers = {
             t.name: (rows[0] if rows else []) for t, rows in zip(tabs, results, strict=False)
         }
+        retired_rows = results[len(tabs) : len(tabs) + len(retired)]
+        with_data = frozenset(
+            t for t, rows in zip(retired, retired_rows, strict=True) if any(any(r) for r in rows)
+        )
         meta_values = results[-1] if has_meta and results else []
-        return plan_repair(metadata, headers, meta_values, organization_id, fresh=fresh)
+        return plan_repair(
+            metadata,
+            headers,
+            meta_values,
+            organization_id,
+            fresh=fresh,
+            retired_with_data=with_data,
+        )
 
     async def repair(
         self, spreadsheet_id: str, organization_id: str, *, fresh: bool = False

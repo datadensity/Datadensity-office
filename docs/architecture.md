@@ -62,7 +62,7 @@ Create folders when the first file needs them, not before. Background work lives
 | What | users, sessions, Google credentials, organisations (with approval policy), memberships, invitations, jobs, channel connections (encrypted tokens), member identities on channels, approval notices sent | customers, vendors, invoices, expenses, documents, messages, approvals, audit log |
 | Where | SQL database (`backend/app/db/`), SQLite locally, Postgres in production | the organisation's own Google Spreadsheet |
 | Access | services use SQLAlchemy `AsyncSession` directly | services use `Repository[T]` (`storage/`) |
-| Schema changes | Alembic migration in `backend/migrations/versions/` | `storage/schema.py` (additive only; bump `SCHEMA_VERSION`) |
+| Schema changes | Alembic migration in `backend/migrations/versions/` | `storage/schema.py` (additive only, except retired empty tabs; bump `SCHEMA_VERSION`) |
 
 ## Authentication
 
@@ -93,7 +93,7 @@ service ──▶ SheetsRepository[T] ──▶ SheetsClient ──▶ GoogleApi
 |---|---|---|
 | Google HTTP | `integrations/google_api.py` | One `request()` for Sheets and Drive: backoff on 429/5xx, one token re-mint on 401, typed errors (`GoogleReauthRequired` → 409 `google_reauth_required`). A revoked grant deletes the stored credential. |
 | Drive | `integrations/google_drive.py` | Create folder / spreadsheet (`drive.file` only), look up a file. |
-| Layout | `storage/schema.py` | Tabs, column order, `sheetId`s, `SCHEMA_VERSION`. |
+| Layout | `storage/schema.py` | Tabs, column order, `sheetId`s, which columns show, header labels, `SCHEMA_VERSION`, `STYLE_VERSION` (D-045). |
 | Encoding | `storage/codec.py` | A1 ranges, value encoding (D-014), `row_hash`. |
 | Records | `storage/sheets_repository.py` | `Repository[T]` on a tab: get/list/create/update with version checks, idempotency, find-before-retry appends (D-016). |
 | Provisioning | `storage/sheets_provisioner.py` | `plan_repair` (pure) + apply; create-or-repair (D-015). |
@@ -312,6 +312,16 @@ app/services/finance/invoice_pdf.py reportlab layout only
 
 - `GET /organizations/{id}/invoices/{iid}/pdf`; the frontend links to it (`financeApi.invoicePdfUrl`) as a full-page download.
 - Migration 0009: `organizations.invoice_profile`.
+
+## Drive folders (D-044)
+
+```text
+app/finance/drive_layout.py                 pure: which folder each document and invoice PDF belongs in
+app/services/maintenance/drive_folders.py   the reconcile pass (folders, moves, PDFs)
+app/services/maintenance/drive_events.py    queue_arrange: deduplicated, 20 s settle
+```
+
+- Queued after changes by `deps.arrange_drive_after_change` (router dependency), after document, approval, message and backup jobs (`runtime._then_arrange`), and hourly by the maintenance poller.
 
 ## Errors
 

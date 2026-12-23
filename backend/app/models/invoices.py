@@ -35,6 +35,9 @@ class Invoice(BaseRecord):
     notes: str | None = None
     document_id: UUID | None = None
     line_set_id: UUID
+    # The customer's name when the invoice was last saved, for people reading
+    # the sheet (customer_id is the reference the app uses).
+    customer_name: str | None = None
 
     @property
     def balance(self) -> Decimal:

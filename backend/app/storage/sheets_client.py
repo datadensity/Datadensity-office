@@ -14,7 +14,8 @@ BASE_URL = "https://sheets.googleapis.com/v4/spreadsheets"
 METADATA_FIELDS = (
     "spreadsheetId,spreadsheetUrl,properties.title,"
     "sheets(properties(sheetId,title,hidden,gridProperties(rowCount,columnCount,frozenRowCount)),"
-    "protectedRanges(protectedRangeId,description,range(sheetId)))"
+    "protectedRanges(protectedRangeId,description,range(sheetId)),"
+    "bandedRanges(bandedRangeId))"
 )
 READ_OPTIONS = [
     ("valueRenderOption", "UNFORMATTED_VALUE"),
@@ -77,17 +78,6 @@ class SheetsClient:
             params=[("ranges", r) for r in ranges] + READ_OPTIONS,
         )
         return [_normalise(vr.get("values")) for vr in body.get("valueRanges", [])]
-
-    async def append(self, spreadsheet_id: str, a1_range: str, rows: Rows, *, retry: bool) -> str:
-        """Appends below the table in `a1_range`. Returns the range written."""
-        body = await self._api.request(
-            "POST",
-            f"{BASE_URL}/{spreadsheet_id}/values/{quote(a1_range, safe='')}:append",
-            params={"valueInputOption": "RAW", "insertDataOption": "INSERT_ROWS"},
-            json={"values": rows},
-            retry=retry,
-        )
-        return str(body.get("updates", {}).get("updatedRange", ""))
 
     async def update(self, spreadsheet_id: str, a1_range: str, rows: Rows) -> None:
         """Overwrites exactly `a1_range`. Idempotent, so retried automatically."""

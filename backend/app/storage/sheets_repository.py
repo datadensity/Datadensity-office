@@ -5,8 +5,9 @@ One instance serves one entity (tab) of one organisation's spreadsheet.
 Guarantees, and how they are kept:
 - Identity by UUID, never row number: every operation looks the row up by `id`.
 - One writer per organisation: writes run under the organisation's write lock.
-- No duplicate rows: `create` refuses an `id` that already exists; an append
-  whose outcome is unknown (timeout) is checked before retrying (`_append`).
+- No duplicate rows: `create` refuses an `id` that already exists. New rows go
+  to an exact range just below the last used row, so a retry after a lost
+  response rewrites the same cells instead of adding a second row (`_append`).
 - Idempotent creates: an optional idempotency key maps to the created record.
 - No lost updates: `update` requires the version the caller read.
 - Manual edits: rows whose `row_hash` no longer matches are logged and reported
@@ -28,7 +29,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.integrations.google_api import GoogleTransientError, RetryPolicy
+from app.integrations.google_api import GoogleApiError, GoogleTransientError, RetryPolicy
 from app.models.audit import AuditEvent
 from app.models.base import BaseRecord, utc_now
 from app.storage import codec
@@ -42,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 # Aliases: inside SheetsRepository the method named `list` shadows the builtin.
 Header = list[str]
+GROW_ROWS = 500  # added at a time when a tab is full
 _list = list
 
 
@@ -60,6 +62,7 @@ class Row:
 class Table:
     header: list[str]
     rows: list[Row]
+    last_row: int = 1  # the last used row number (1 = only the header)
 
     def find(self, record_id: uuid.UUID) -> list[Row]:
         rid = str(record_id)
@@ -68,7 +71,7 @@ class Table:
 
 async def read_table(sheets: SheetsClient, spreadsheet_id: str, tab: TabSchema) -> Table:
     values = await sheets.get_values(spreadsheet_id, codec.tab_range(tab.name))
-    header = values[0] if values else []
+    header = codec.header_keys(values[0]) if values else []
     missing = [c for c in tab.columns if c not in header]
     if missing:
         raise SpreadsheetNeedsRepair(
@@ -81,7 +84,7 @@ async def read_table(sheets: SheetsClient, spreadsheet_id: str, tab: TabSchema) 
             continue  # blank row left by a manual deletion
         padded = raw + [""] * (len(header) - len(raw))
         rows.append(Row(offset, dict(zip(header, padded, strict=False))))
-    return Table(header, rows)
+    return Table(header, rows, last_row=max(len(values), 1))
 
 
 class SheetsRepository[T: BaseRecord]:
@@ -144,7 +147,7 @@ class SheetsRepository[T: BaseRecord]:
                     f"{self._tab.name} record already exists", details={"id": str(record.id)}
                 )
             cells = codec.encode(self._tab, record)
-            await self._append(self._tab, table.header, [cells], record.id)
+            await self._append(self._tab, table.header, [cells], after_row=table.last_row)
 
             if idempotency_key:
                 await self._idempotency.save(org, idempotency_key, self._tab.name, record.id)
@@ -170,7 +173,7 @@ class SheetsRepository[T: BaseRecord]:
                     f"{self._tab.name} records already exist", details={"ids": clashes}
                 )
             rows = [codec.encode(self._tab, r) for r in records]
-            await self._append(self._tab, table.header, rows, records[0].id)
+            await self._append(self._tab, table.header, rows, after_row=table.last_row)
             for record in records:
                 await self._audit(record, "create", {})
             return list(records)
@@ -314,27 +317,56 @@ class SheetsRepository[T: BaseRecord]:
         return self._sheet_id
 
     async def _append(
-        self, tab: TabSchema, header: Header, rows: _list[Cells], first_id: uuid.UUID
+        self, tab: TabSchema, header: Header, rows: _list[Cells], *, after_row: int | None
     ) -> None:
-        """Append rows exactly once (one request, so all of them or none).
+        """Write rows just below `after_row` (the last used row), from column A.
 
-        Appends are not idempotent: if a request times out, Google may or may not
-        have written it. So appends are never blindly retried; after a transient
-        failure we look for the first row by id and only re-send if it is absent.
+        Not Google's `values:append`: it guesses where the table is and can guess
+        wrong (with hidden columns it once started rows at column B, D-045). A
+        fixed range is also idempotent, so a lost response is simply retried.
+        `after_row=None` finds the last used row from column A (the audit log,
+        whose rows are never read whole here).
         """
+        if after_row is None:
+            used = await self._sheets.get_values(self._sid, f"{codec.quote_tab(tab.name)}!A:A")
+            after_row = max(len(used), 1)
+        first, last = after_row + 1, after_row + len(rows)
+        width = len(header)
+        target = f"{codec.quote_tab(tab.name)}!A{first}:{codec.column_letter(width - 1)}{last}"
         values = [[cells.get(h, "") for h in header] for cells in rows]
-        for attempt in range(self._retry.max_attempts):
-            try:
-                await self._sheets.append(self._sid, codec.tab_range(tab.name), values, retry=False)
+        try:
+            await self._sheets.update(self._sid, target, values)
+        except GoogleApiError as exc:
+            if "exceeds grid limits" not in exc.message:
+                raise
+            await self._grow(tab, last)
+            await self._sheets.update(self._sid, target, values)
+
+    async def _grow(self, tab: TabSchema, rows_needed: int) -> None:
+        """Add rows to the bottom of a full tab (Google's grid has a fixed size)."""
+        metadata = await self._sheets.get_metadata(self._sid)
+        for sheet in metadata.get("sheets", []):
+            props = sheet.get("properties", {})
+            if props.get("title") == tab.name:
+                have = int(props.get("gridProperties", {}).get("rowCount", 0))
+                more = max(rows_needed - have, 0) + GROW_ROWS
+                await self._sheets.batch_update(
+                    self._sid,
+                    [
+                        {
+                            "appendDimension": {
+                                "sheetId": int(props["sheetId"]),
+                                "dimension": "ROWS",
+                                "length": more,
+                            }
+                        }
+                    ],
+                )
                 return
-            except GoogleTransientError:
-                if attempt + 1 == self._retry.max_attempts:
-                    raise
-                await asyncio.sleep(self._retry.delay(attempt))
-                table = await read_table(self._sheets, self._sid, tab)
-                if table.find(first_id):
-                    logger.info("append had succeeded despite error", extra={"tab": tab.name})
-                    return
+        raise SpreadsheetNeedsRepair(
+            f"The '{tab.name}' sheet is missing. Repair the spreadsheet.",
+            details={"tab": tab.name},
+        )
 
     async def _audit(self, record: BaseRecord, action: str, changes: dict[str, Any]) -> None:
         """Best effort by design: the record is already written, and failing the
@@ -356,9 +388,9 @@ class SheetsRepository[T: BaseRecord]:
                 rows = await self._sheets.get_values(
                     self._sid, f"{codec.tab_range(AUDIT_TAB.name)}!1:1"
                 )
-                self._audit_header = rows[0] if rows else list(AUDIT_TAB.columns)
+                self._audit_header = codec.header_keys(rows[0]) if rows else list(AUDIT_TAB.columns)
             cells = codec.encode(AUDIT_TAB, event)
-            await self._append(AUDIT_TAB, self._audit_header, [cells], event.id)
+            await self._append(AUDIT_TAB, self._audit_header, [cells], after_row=None)
         except Exception:
             logger.exception(
                 "audit write failed", extra={"audit_event": event.model_dump(mode="json")}

@@ -6,6 +6,7 @@ objects (engine, Google client, cipher) live on `app.state`, created once in
 `create_app`.
 """
 
+import re
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ from app.services.finance.context import FinanceContext
 from app.services.google_credential_service import GoogleCredentialService
 from app.services.health_service import HealthService
 from app.services.maintenance.backups import BackupService
+from app.services.maintenance.drive_events import queue_arrange
 from app.services.maintenance.integrity import IntegrityService
 from app.services.maintenance.monitor import JobMonitor
 from app.services.organization_service import OrganizationService, approval_policy
@@ -176,6 +178,31 @@ async def organization_guard(
 
 
 OrganizationGuard = Depends(organization_guard)
+
+# Changes under these paths can add, link or alter what is filed in Drive (the
+# organisation itself too: its invoice details are printed on the PDFs).
+FILED_PATHS = re.compile(
+    r"/organizations/[^/]+(/(documents|invoices|expenses|customers|vendors|approvals"
+    r"|copilot|backups)(/|$)|$)"
+)
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+async def arrange_drive_after_change(request: Request) -> AsyncIterator[None]:
+    """Router-level: after a successful change that may affect what is filed,
+    queue a Drive folder pass (D-044). Skipped when the route raised."""
+    yield
+    if request.method in SAFE_METHODS or not FILED_PATHS.search(request.url.path):
+        return
+    raw = request.path_params.get("organization_id")
+    try:
+        organization_id = uuid.UUID(str(raw))
+    except ValueError:
+        return
+    await queue_arrange(request.app.state.job_queue, organization_id)
+
+
+ArrangeDriveAfterChange = Depends(arrange_drive_after_change)
 
 
 # --- Finance (one organisation per request) -------------------------------------------

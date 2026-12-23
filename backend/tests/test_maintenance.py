@@ -168,7 +168,7 @@ def test_weekly_backups_daily_checks_and_retention(client, app, base, org, jobs,
     db(age_report)
     assert run(poller.run_once) == {"backups": 1, "checks": 1}
     assert run(poller.run_once) == {"backups": 1, "checks": 1}  # the same jobs, not new ones
-    assert jobs() == 2
+    assert jobs() == 3  # the backup, the check, and the hourly Drive folder pass
     assert run(poller.run_once) == {"backups": 0, "checks": 0}  # done for now
     (auto,) = client.get(f"{base}/backups").json()["backups"]
     assert auto["kind"] == "AUTOMATIC"

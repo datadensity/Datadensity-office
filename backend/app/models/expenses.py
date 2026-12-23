@@ -34,3 +34,6 @@ class Expense(BaseRecord):
     payment_status: PaymentStatus = PaymentStatus.UNPAID
     document_id: UUID | None = None  # receipt (Documents tab, Phase 5)
     line_set_id: UUID
+    # The vendor's name when the expense was last saved, for people reading the
+    # sheet (vendor_id is the reference the app uses).
+    vendor_name: str | None = None

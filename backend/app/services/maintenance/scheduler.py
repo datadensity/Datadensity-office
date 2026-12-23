@@ -3,6 +3,7 @@
 Every hour the poller queues, per organisation with a spreadsheet:
 - a backup when automatic backups are on and the last one is a week old;
 - an integrity check when the last one is a day old;
+- a Drive folder pass (a safety net: changes queue one themselves);
 and, once a day per process, runs housekeeping. Jobs are deduplicated per
 organisation, so several workers polling at once queue each only once.
 """
@@ -26,6 +27,8 @@ from app.services.maintenance.backups import (
     BackupService,
     last_automatic_backup,
 )
+from app.services.maintenance.drive_events import queue_arrange
+from app.services.maintenance.drive_folders import DriveFolders
 from app.services.maintenance.housekeeping import Housekeeping
 from app.services.maintenance.integrity import IntegrityService
 
@@ -45,6 +48,7 @@ class Maintenance:
     org: Organization
     backups: BackupService
     integrity: IntegrityService
+    drive: DriveFolders
 
 
 MaintenanceOpener = Callable[[uuid.UUID], contextlib.AbstractAsyncContextManager[Maintenance]]
@@ -91,6 +95,15 @@ class IntegrityJob:
             await m.integrity.run(m.org)
 
 
+class ArrangeDriveJob:
+    def __init__(self, open_maintenance: MaintenanceOpener) -> None:
+        self._open = open_maintenance
+
+    async def __call__(self, job: ClaimedJob) -> None:
+        async with self._open(uuid.UUID(job.payload["organization_id"])) as m:
+            await m.drive.arrange(m.org)
+
+
 class MaintenancePoller:
     def __init__(
         self,
@@ -128,6 +141,8 @@ class MaintenancePoller:
                     if now - as_utc(last) >= AUTOMATIC_EVERY:
                         await queue_backup(self._queue, org.id)
                         queued["backups"] += 1
+                if org.drive_folder_id:
+                    await queue_arrange(self._queue, org.id, settle=False)
                 checked = reports.get(org.id)
                 if checked is None or now - checked >= CHECK_EVERY:
                     await queue_integrity_check(self._queue, org.id)

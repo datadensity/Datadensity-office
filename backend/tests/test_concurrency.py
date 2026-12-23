@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 
 from app.db.models import Job
 from app.integrations.signatures import meta_signature
+from app.storage.codec import header_keys
 from tests.conftest import WHATSAPP_APP_SECRET
 from tests.support import API, setup_org
 from tests.test_channels_api import ADA_PHONE, PDF, connect_whatsapp, wa_message
@@ -40,7 +41,7 @@ def sheet(google_apis):
     def rows(tab: str) -> list[dict[str, str]]:
         (sid,) = google_apis.spreadsheets
         header, *body = google_apis.sheet(sid, tab).rows
-        return [dict(zip(header, r, strict=False)) for r in body if any(r)]
+        return [dict(zip(header_keys(header), r, strict=False)) for r in body if any(r)]
 
     return rows
 

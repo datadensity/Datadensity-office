@@ -3,6 +3,7 @@
 import pytest
 
 from app.documents.extraction import DocumentType, ExtractedLine, Extraction, ReadError
+from app.storage.codec import header_keys
 from tests.support import API, setup_org
 
 PDF = b"%PDF-1.7\n% a bill\n"
@@ -249,7 +250,7 @@ def sheet_rows(google_apis):
     def rows(tab: str) -> list[dict[str, str]]:
         (sid,) = google_apis.spreadsheets
         header, *body = google_apis.sheet(sid, tab).rows
-        return [dict(zip(header, r, strict=False)) for r in body if any(r)]
+        return [dict(zip(header_keys(header), r, strict=False)) for r in body if any(r)]
 
     return rows
 

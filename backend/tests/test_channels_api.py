@@ -18,6 +18,7 @@ from app.db.models import ChannelNotification
 from app.integrations.gmail import GMAIL_READONLY_SCOPE
 from app.integrations.google_oauth import DRIVE_FILE_SCOPE
 from app.integrations.signatures import meta_signature, slack_signature
+from app.storage.codec import header_keys
 from tests.conftest import SLACK_SIGNING_SECRET, WHATSAPP_APP_SECRET
 from tests.fake_channel_apis import PHONE_NUMBER_ID, SLACK_TOKEN, WA_TOKEN
 from tests.support import API, LOGIN_SCOPES, setup_org
@@ -44,7 +45,7 @@ def sheet(google_apis):
     def rows(tab: str) -> list[dict[str, str]]:
         (sid,) = google_apis.spreadsheets
         header, *body = google_apis.sheet(sid, tab).rows
-        return [dict(zip(header, r, strict=False)) for r in body if any(r)]
+        return [dict(zip(header_keys(header), r, strict=False)) for r in body if any(r)]
 
     return rows
 

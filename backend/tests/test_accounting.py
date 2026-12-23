@@ -20,6 +20,7 @@ from app.accounting.mapping import (
 )
 from app.db.base import utc_now
 from app.db.models import AccountingConnection, Job
+from app.storage.codec import header_keys
 from tests.fake_xero import GOOD_CODE, FakeXero
 from tests.support import API, FRONTEND, setup_org, sign_in
 
@@ -84,7 +85,7 @@ def sheet(google_apis):
     def rows(tab: str) -> list[dict[str, str]]:
         (sid,) = google_apis.spreadsheets
         header, *body = google_apis.sheet(sid, tab).rows
-        return [dict(zip(header, r, strict=False)) for r in body if any(r)]
+        return [dict(zip(header_keys(header), r, strict=False)) for r in body if any(r)]
 
     return rows
 
