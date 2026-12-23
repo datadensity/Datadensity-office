@@ -10,7 +10,14 @@ import pytest
 from sqlalchemy import select, update
 
 from app.db.base import utc_now
-from app.db.models import Job, JobStatus, SpreadsheetBackup, UserSession
+from app.db.models import (
+    IntegrityReport,
+    Job,
+    JobStatus,
+    Organization,
+    SpreadsheetBackup,
+    UserSession,
+)
 from app.finance.consistency import Books, check_consistency
 from app.models.contacts import Customer
 from app.models.invoices import Invoice
@@ -144,6 +151,21 @@ def test_weekly_backups_daily_checks_and_retention(client, app, base, org, jobs,
     poller = next(p for p in app.state.runtime.pollers() if type(p).__name__ == "MaintenancePoller")
     run = client.portal.call
 
+    # A new organisation gets its daily check, but no backup of its empty sheet yet.
+    assert run(poller.run_once) == {"backups": 0, "checks": 1}
+    jobs()
+
+    async def age_org(session):
+        await session.execute(update(Organization).values(created_at=utc_now() - timedelta(days=8)))
+
+    db(age_org)
+
+    async def age_report(session):
+        await session.execute(
+            update(IntegrityReport).values(checked_at=utc_now() - timedelta(days=2))
+        )
+
+    db(age_report)
     assert run(poller.run_once) == {"backups": 1, "checks": 1}
     assert run(poller.run_once) == {"backups": 1, "checks": 1}  # the same jobs, not new ones
     assert jobs() == 2

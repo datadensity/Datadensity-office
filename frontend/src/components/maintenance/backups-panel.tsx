@@ -5,6 +5,7 @@ import { ApiErrorAlert } from "@/components/finance/api-error-alert";
 import { useOrganization, useSession } from "@/components/session/session-provider";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { Segmented } from "@/components/ui/segmented";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
@@ -21,6 +22,16 @@ const WEEKLY = [
 
 const link = "text-accent underline-offset-4 hover:underline";
 
+/** Typed to confirm a restore: it replaces the live books. */
+const CONFIRM_WORD = "RESTORE";
+
+const label = (b: Backup) =>
+  b.name.endsWith("before restore")
+    ? "Before a restore"
+    : b.kind === "AUTOMATIC"
+      ? "Weekly backup"
+      : "Backup";
+
 /** Copies of the finance spreadsheet in Drive; the owner can make one live again. */
 export function BackupsPanel() {
   const org = useOrganization();
@@ -30,6 +41,7 @@ export function BackupsPanel() {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Backup | null>(null);
+  const [typed, setTyped] = useState("");
   const [restored, setRestored] = useState<Restored | null>(null);
   const [made, setMade] = useState(false);
 
@@ -76,7 +88,7 @@ export function BackupsPanel() {
     <Panel
       title="Backups"
       action={
-        <Button variant="ghost" disabled={busy !== null} onClick={() => void backUp()}>
+        <Button variant="secondary" disabled={busy !== null} onClick={() => void backUp()}>
           {busy === "backup" ? "Backing up…" : "Back up now"}
         </Button>
       }
@@ -87,7 +99,8 @@ export function BackupsPanel() {
         )}
         {restored && (
           <Alert tone="positive">
-            Restored. What was live before is kept as “{restored.previous_backup.name}”.
+            Restored. What was live before is kept as “{restored.previous_backup.name}”: to
+            undo, restore that one.
             {restored.accounting_paused &&
               " Accounting sync is paused: check what already reached your accounting software, then turn it on again in Integrations."}
           </Alert>
@@ -107,6 +120,46 @@ export function BackupsPanel() {
           />
         </div>
 
+        {confirming && (
+          <div className="flex flex-col gap-3 border-l-2 border-negative pl-4">
+            <p className="text-fg">
+              Make the copy from {formatDateTime(confirming.created_at)} (
+              {formatRelative(confirming.created_at)}) your live spreadsheet?
+            </p>
+            <ul className="flex flex-col gap-1 text-[12px] text-muted">
+              <li>■ Everything recorded after that time leaves the live spreadsheet.</li>
+              <li>
+                ■ The current spreadsheet is copied first (“before restore”) and kept, so you can
+                go back.
+              </li>
+              <li>■ Accounting sync pauses, so nothing is sent twice.</li>
+              <li>■ To make a copy of what you have now, use “Back up now” instead.</li>
+            </ul>
+            <label className="flex flex-col gap-2 text-[12px] text-muted" htmlFor="restore-confirm">
+              Type {CONFIRM_WORD} to confirm
+              <Input
+                id="restore-confirm"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+                className="max-w-48"
+              />
+            </label>
+            <div className="flex gap-3">
+              <Button
+                variant="danger"
+                disabled={busy !== null || typed.trim().toUpperCase() !== CONFIRM_WORD}
+                onClick={() => void restore(confirming)}
+              >
+                {busy === confirming.id ? "Restoring…" : "Restore this backup"}
+              </Button>
+              <Button variant="secondary" onClick={() => setConfirming(null)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
         {list.length === 0 ? (
           <p className="text-faint">{backups.loading ? "Loading…" : "No backups yet."}</p>
         ) : (
@@ -125,16 +178,19 @@ export function BackupsPanel() {
                     <div className="flex flex-col gap-1">
                       {b.url ? (
                         <a href={b.url} target="_blank" rel="noreferrer" className={link}>
-                          {b.kind === "AUTOMATIC" ? "Weekly backup" : "Backup"}
+                          {label(b)}
                         </a>
                       ) : (
-                        <span>Backup</span>
+                        <span>{label(b)}</span>
                       )}
                       <span className="text-[12px] text-faint">{b.name}</span>
                     </div>
                   </Td>
                   <Td>
-                    <span title={formatDateTime(b.created_at)}>{formatRelative(b.created_at)}</span>
+                    <div className="flex flex-col gap-1">
+                      <span>{formatDateTime(b.created_at)}</span>
+                      <span className="text-[12px] text-faint">{formatRelative(b.created_at)}</span>
+                    </div>
                   </Td>
                   <Td align="right">
                     <div className="flex justify-end gap-4">
@@ -144,8 +200,11 @@ export function BackupsPanel() {
                       {owner && (
                         <button
                           type="button"
-                          className="text-muted hover:text-accent"
-                          onClick={() => setConfirming(b)}
+                          className="text-muted hover:text-negative"
+                          onClick={() => {
+                            setTyped("");
+                            setConfirming(b);
+                          }}
                         >
                           Restore
                         </button>
@@ -156,27 +215,6 @@ export function BackupsPanel() {
               ))}
             </tbody>
           </Table>
-        )}
-
-        {confirming && (
-          <div className="flex flex-col gap-3 border-l-2 border-negative pl-4">
-            <p className="text-fg">
-              Restore the backup from {formatDateTime(confirming.created_at)}?
-            </p>
-            <ul className="flex flex-col gap-1 text-[12px] text-muted">
-              <li>■ Everything recorded since then leaves the live spreadsheet.</li>
-              <li>■ The current spreadsheet is backed up first and kept, renamed “replaced”.</li>
-              <li>■ Accounting sync pauses, so nothing is sent twice.</li>
-            </ul>
-            <div className="flex gap-3">
-              <Button disabled={busy !== null} onClick={() => void restore(confirming)}>
-                {busy === confirming.id ? "Restoring…" : "Restore this backup"}
-              </Button>
-              <Button variant="secondary" onClick={() => setConfirming(null)}>
-                Cancel
-              </Button>
-            </div>
-          </div>
         )}
 
         {backups.data?.download_url && (

@@ -121,8 +121,11 @@ class MaintenancePoller:
             }
             for org in orgs:
                 if org.automatic_backups:
-                    last = await last_automatic_backup(db, org.id)
-                    if last is None or now - as_utc(last) >= AUTOMATIC_EVERY:
+                    # The first one a week after the organisation was created: a copy
+                    # of a brand-new, empty spreadsheet is no backup, and restoring
+                    # it by mistake empties the live sheet.
+                    last = await last_automatic_backup(db, org.id) or org.created_at
+                    if now - as_utc(last) >= AUTOMATIC_EVERY:
                         await queue_backup(self._queue, org.id)
                         queued["backups"] += 1
                 checked = reports.get(org.id)

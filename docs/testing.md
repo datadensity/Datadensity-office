@@ -137,7 +137,7 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 
 **8. Reliability**
 - [ ] Settings → Backups → Back up now → a dated copy in the Drive folder.
-- [ ] Restore it (owner) → the old sheet is renamed "(replaced …)", nothing lost.
+- [x] Restore a backup (owner, type RESTORE) → the old sheet is renamed "(replaced …)" and kept as a "Before a restore" row; restoring that row undoes it.
 - [ ] Settings → Spreadsheet check → Check now → no problems. Change a total in the sheet by hand → the check reports it.
 - [ ] Settings → Background work shows no failed jobs.
 - [ ] Send feedback (bottom of the sidebar) → `uv run python -m app.cli feedback` shows it.

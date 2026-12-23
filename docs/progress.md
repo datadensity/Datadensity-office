@@ -11,19 +11,19 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 | 2 | Google sign-in, organisations | Yes | Yes, with the new `ledgerpilot-dev` client (2026-12-22) |
 | 3 | Google Sheets storage | Yes | Yes: spreadsheet created (2026-12-22) |
 | 4 | Finance records (customers, vendors, invoices, expenses) | Yes, plus invoice PDFs (D-043) | Records and invoice PDF: yes (2026-12-22) |
-| 5 | Documents and AI reading | Yes | No |
-| 6 | AI copilot | Yes | No |
-| 7 | Approvals and team | Yes | No |
-| 8 | Gmail, Slack, WhatsApp | Yes | No |
+| 5 | Documents and AI reading | Yes | A real PDF bill read and turned into an expense (2026-12-22). Not yet: duplicate refusal, receipt photo |
+| 6 | AI copilot | Yes | Yes: drafts and questions with real Claude calls (2026-12-22) |
+| 7 | Approvals and team | Yes | Submit and approve by one person (2026-12-22). Second approver skipped: the owner approves alone |
+| 8 | Gmail, Slack, WhatsApp | Yes | Gmail: yes, a PDF by email reached Documents (2026-12-22). Slack, WhatsApp: on production |
 | 9 | Dashboard and UX | Yes | No |
 | 10 | Xero sync | Yes | No |
-| 11 | Security and reliability | Yes | No (backups, restore, checks) |
+| 11 | Security and reliability | Yes | Restore: yes (by mistake; it kept every copy as designed). Back up now, integrity check, feedback: not yet |
 | 12 | Deployment | Yes: Render free + Supabase, image tested locally | Not deployed yet |
 
 ## Now
 
 1. **Local credentials from scratch:** [setup.md](setup.md), Part A. Done: Google `ledgerpilot-dev`, Claude key.
-2. **Manual checklist locally:** [testing.md](testing.md#manual-checklist). Sections 1–2 done. Fixed on the way: "database is locked" when the sign-in's last-seen time was refreshed (SQLite).
+2. **Manual checklist locally:** [testing.md](testing.md#manual-checklist). Sections 1–4 done (section 3: duplicate upload and photo still to try). Fixed on the way: "database is locked" when the sign-in's last-seen time was refreshed (SQLite).
 3. **Production from scratch:** [setup.md](setup.md), Part B, then the checklist again on production, including Slack and WhatsApp.
 4. **Pilot:** 3–5 founders who keep their own books (plan §12). Feedback arrives through **Send feedback** in the app (`app.cli feedback`).
 
