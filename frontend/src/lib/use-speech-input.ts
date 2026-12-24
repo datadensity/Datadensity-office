@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
  * Voice typing with the browser's own speech recognition (Web Speech API, D-046).
  * No model of ours is called: the browser turns speech into text (Chrome and
  * Edge use their vendor's speech service, Safari recognises on the device).
- * Firefox has no speech recognition, so `supported` is false there.
+ * Firefox and Brave have none, so `supported` is false there and `start`
+ * explains which browsers to use.
  */
 
 export type SpeechLanguage = "en-IN" | "hi-IN";
@@ -42,6 +43,8 @@ type RecognitionConstructor = new () => Recognition;
 
 function recognitionClass(): RecognitionConstructor | null {
   if (typeof window === "undefined") return null;
+  // Brave exposes the API but has no speech service behind it: every attempt fails.
+  if ("brave" in navigator) return null;
   const w = window as unknown as {
     SpeechRecognition?: RecognitionConstructor;
     webkitSpeechRecognition?: RecognitionConstructor;
@@ -55,10 +58,14 @@ const ERRORS: Record<string, string> = {
   "service-not-allowed":
     "This browser doesn't allow voice typing here. Try Chrome or Edge.",
   "audio-capture": "No microphone was found.",
-  network: "Voice typing needs an internet connection in this browser.",
+  network:
+    "This browser couldn't reach its speech service. Use Google Chrome, Microsoft Edge or Safari; Brave, Opera and other Chromium browsers don't include it.",
   "no-speech": "Nothing was heard. Try again a little closer to the microphone.",
   "language-not-supported": "This browser can't recognise that language.",
 };
+
+const UNSUPPORTED =
+  "Voice typing doesn't work in this browser. Open LedgerPilot in Google Chrome, Microsoft Edge or Safari to use it.";
 
 /** Joins dictated words onto what was typed before, with one space between. */
 function joined(before: string, spoken: string): string {
@@ -106,7 +113,11 @@ export function useSpeechInput({ value, onChange, language }: Options) {
 
   const start = useCallback(() => {
     const Klass = recognitionClass();
-    if (!Klass || recognition.current) return;
+    if (!Klass) {
+      setError(UNSUPPORTED);
+      return;
+    }
+    if (recognition.current) return;
     const r = new Klass();
     r.lang = language;
     r.continuous = true; // keep listening through pauses until stopped

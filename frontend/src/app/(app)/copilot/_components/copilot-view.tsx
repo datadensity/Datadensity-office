@@ -161,16 +161,14 @@ export function CopilotView() {
         />
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            {voice.supported && (
-              <VoiceControls
-                listening={voice.listening}
-                language={language}
-                onLanguage={chooseLanguage}
-                onStart={voice.start}
-                onStop={voice.stop}
-                disabled={pending}
-              />
-            )}
+            <VoiceControls
+              listening={voice.listening}
+              language={language}
+              onLanguage={chooseLanguage}
+              onStart={voice.start}
+              onStop={voice.stop}
+              disabled={pending}
+            />
             <span className="text-[12px] text-faint">
               Enter to send · Shift+Enter for a new line
             </span>

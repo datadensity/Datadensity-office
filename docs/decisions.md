@@ -370,7 +370,7 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
   - A **Speak** button next to the copilot's message box uses the browser's Web Speech API (`frontend/src/lib/use-speech-input.ts`). Words appear in the box as they are recognised and are added after anything already typed.
   - Nothing is sent automatically: the person stops, reads the text, fixes it if needed and presses Enter.
   - Languages: English (India) and Hindi, switched with EN / हिं next to the button. The choice is remembered in the browser.
-  - The button is hidden where the browser has no speech recognition (Firefox).
+  - Where the browser has no working speech recognition (Firefox, Brave), the button still shows; pressing it says to use Chrome, Edge or Safari.
   - `Permissions-Policy` allows the microphone for the site itself only (`microphone=(self)`).
 - **Why:** No server code, no API key, no cost, and no audio passes through LedgerPilot.
 - **Alternatives:** A speech model on our server (Whisper or a hosted API): costs money or server capacity and handles audio we would rather not hold. A model in the browser (e.g. Whisper on WebAssembly): a large download for each user.
