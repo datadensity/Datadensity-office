@@ -15,6 +15,7 @@ from app.integrations.google_api import GoogleReauthRequired
 from app.integrations.google_oauth import DRIVE_FILE_SCOPE, GoogleIdentity, TokenResponse
 from app.models.accounting import SyncRecord
 from app.models.approvals import ApprovalRequest
+from app.models.banking import BankAccount, BankTransaction
 from app.models.contacts import Customer, Vendor
 from app.models.documents import Document
 from app.models.expenses import Expense
@@ -202,5 +203,7 @@ def memory_context(
         approvals=InMemoryRepository[ApprovalRequest]("ApprovalRequest"),
         messages=InMemoryRepository[Message]("Message"),
         accounting=InMemoryRepository[SyncRecord]("SyncRecord"),
+        bank_accounts=InMemoryRepository[BankAccount]("BankAccount"),
+        bank_transactions=InMemoryRepository[BankTransaction]("BankTransaction"),
         actor=actor,
     )

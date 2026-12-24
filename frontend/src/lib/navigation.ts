@@ -10,6 +10,7 @@ export type SectionId =
   | "documents"
   | "invoices"
   | "expenses"
+  | "banking"
   | "approvals"
   | "contacts"
   | "integrations"
@@ -60,6 +61,13 @@ export const SECTIONS: readonly Section[] = [
     label: "Expenses",
     href: "/expenses",
     description: "Bills and receipts from vendors, categorised and matched to documents.",
+  },
+  {
+    id: "banking",
+    label: "Banking",
+    href: "/banking",
+    description:
+      "Bank and cash accounts. Payments you record land here, so every balance is always up to date.",
   },
   {
     id: "approvals",

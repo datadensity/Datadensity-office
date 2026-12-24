@@ -4,6 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { AccountingStatus } from "@/components/accounting/accounting-status";
+import { AccountSelect } from "@/components/banking/account-select";
+import { PaymentLines } from "@/components/banking/payment-lines";
+import { defaultAccountId, useAccounts } from "@/components/banking/use-accounts";
 import { RecordApproval } from "@/components/approvals/record-approval";
 import { SourceDocumentLink } from "@/components/documents/source-document-link";
 import { ApiErrorAlert } from "@/components/finance/api-error-alert";
@@ -21,6 +24,7 @@ import { ApiError } from "@/lib/api/client";
 import { financeApi, type Invoice, type InvoiceAction } from "@/lib/api/finance";
 import { canApprove, canManage } from "@/lib/api/organizations";
 import { formatDate } from "@/lib/locale";
+import { todayIso } from "@/lib/money";
 import { useResource } from "@/lib/use-resource";
 
 interface ActionSpec {
@@ -186,6 +190,16 @@ export function InvoiceDetail({ id }: { id: string }) {
             )}
           </Panel>
 
+          {inv.receipts && inv.receipts.length > 0 && (
+            <Panel title="Payments received">
+              <PaymentLines
+                lines={inv.receipts}
+                voidEffect="The invoice's balance due goes back up by this amount."
+                onChanged={() => void invoice.reload()}
+              />
+            </Panel>
+          )}
+
           {manager && CANCELLABLE.has(stored) && (
             <Button
               variant="danger"
@@ -230,31 +244,72 @@ function PaymentForm({
   onSubmit: (write: () => Promise<Invoice>) => Promise<void>;
 }) {
   const org = useOrganization();
+  const accounts = useAccounts();
   const [amount, setAmount] = useState(invoice.balance_due);
+  const [account, setAccount] = useState("");
+  const [date, setDate] = useState(todayIso());
+  const [reference, setReference] = useState("");
+  // Banking is optional: with no accounts the payment is recorded on the invoice only.
+  const banking = (accounts.data?.length ?? 0) > 0;
+  const chosen = account || defaultAccountId(accounts.data, invoice.currency);
+  const noAccountInCurrency = banking && !chosen;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     void onSubmit(() =>
-      financeApi.recordPayment(org.id, invoice.id, amount.trim(), invoice.version),
+      financeApi.recordPayment(org.id, invoice.id, {
+        amount: amount.trim(),
+        version: invoice.version,
+        account_id: banking ? chosen : undefined,
+        payment_date: date,
+        reference: reference.trim() || undefined,
+      }),
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-3 border-t border-line pt-5">
+    <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4 border-t border-line pt-5">
       <Field label={`Record payment (${invoice.currency})`} htmlFor="pay">
-        <div className="flex gap-2">
-          <Input
-            id="pay"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="text-right tabular-nums"
-          />
-          <Button type="submit" disabled={pending || !amount.trim()}>
-            Record
-          </Button>
-        </div>
+        <Input
+          id="pay"
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          className="text-right tabular-nums"
+        />
       </Field>
+      {banking && (
+        <AccountSelect
+          id="pay-account"
+          label="Received into"
+          accounts={accounts.data}
+          value={chosen}
+          onChange={setAccount}
+          currency={invoice.currency}
+        />
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Date" htmlFor="pay-date">
+          <Input id="pay-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label="Reference" htmlFor="pay-ref">
+          <Input
+            id="pay-ref"
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+            placeholder="UTR / cheque"
+            maxLength={50}
+          />
+        </Field>
+      </div>
+      <Button
+        type="submit"
+        disabled={
+          pending || !amount.trim() || (!accounts.data && !accounts.error) || noAccountInCurrency
+        }
+      >
+        Record payment
+      </Button>
     </form>
   );
 }

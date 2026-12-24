@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.api.schemas.banking import TransactionOut
 from app.finance.matching import MatchReason
 from app.models.contacts import Contact, ContactStatus, Customer, Vendor
 from app.models.expenses import ExpenseStatus, PaymentStatus
@@ -16,7 +17,7 @@ from app.models.lines import LineItem
 from app.services.finance.contacts import ContactMatch, CustomerInput, VendorInput
 from app.services.finance.expenses import ExpenseInput, ExpenseView, VendorTotals
 from app.services.finance.invoices import CurrencyTotals, InvoiceInput, InvoiceView
-from app.services.finance.overview import ActivityItem, Attention, Overview
+from app.services.finance.overview import AccountBalance, ActivityItem, Attention, Overview
 from app.services.finance.summary import FinanceSummary
 
 # --- Contacts ---------------------------------------------------------------------------
@@ -110,6 +111,9 @@ class InvoiceOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     lines: list[LineOut] | None  # only on single-invoice responses
+    # Payments received into bank or cash accounts, oldest first, void ones
+    # included (D-047). Only on single-invoice responses.
+    receipts: list[TransactionOut] | None = None
 
     @classmethod
     def of(cls, v: InvoiceView) -> "InvoiceOut":
@@ -136,6 +140,7 @@ class InvoiceOut(BaseModel):
             created_at=i.created_at,
             updated_at=i.updated_at,
             lines=None if v.lines is None else [LineOut.of(line) for line in v.lines],
+            receipts=None if v.receipts is None else [TransactionOut.of(t) for t in v.receipts],
         )
 
 
@@ -179,6 +184,8 @@ class ExpenseOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     lines: list[LineOut] | None
+    # The posted payment from a bank or cash account, when paid (D-047).
+    payment: TransactionOut | None = None
 
     @classmethod
     def of(cls, v: ExpenseView) -> "ExpenseOut":
@@ -203,6 +210,7 @@ class ExpenseOut(BaseModel):
             created_at=e.created_at,
             updated_at=e.updated_at,
             lines=None if v.lines is None else [LineOut.of(line) for line in v.lines],
+            payment=TransactionOut.of(v.payment) if v.payment else None,
         )
 
 
@@ -254,7 +262,13 @@ class OverviewOut(BaseModel):
     summary: FinanceSummary
     attention: AttentionOut
     activity: list[ActivityItem]
+    accounts: list[AccountBalance] | None = None  # bank and cash balances (D-047)
 
     @classmethod
     def of(cls, o: Overview) -> "OverviewOut":
-        return cls(summary=o.summary, attention=AttentionOut.of(o.attention), activity=o.activity)
+        return cls(
+            summary=o.summary,
+            attention=AttentionOut.of(o.attention),
+            activity=o.activity,
+            accounts=o.accounts,
+        )

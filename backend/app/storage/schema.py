@@ -22,7 +22,8 @@ from dataclasses import dataclass
 # · 5 Messages: the unified channel message (Phase 8); Documents.message_id
 # · 6 AccountingSync.entity_version, external_number, attempts, failures, history (Phase 10)
 # · 7 Invoices.customer_name, Expenses.vendor_name; Organizations, Users, Jobs tabs dropped
-SCHEMA_VERSION = 7
+# · 8 BankAccounts and BankTransactions (D-047)
+SCHEMA_VERSION = 8
 # Bump to re-apply colours, column visibility, labels and tab order to every sheet.
 STYLE_VERSION = 2  # 2: black text everywhere
 SPREADSHEET_TITLE = "LedgerPilot Finance DB"
@@ -60,7 +61,7 @@ def _tab(name: str, sheet_id: int, *fields: str, shown: tuple[str, ...] = ()) ->
     return TabSchema(name, columns, sheet_id, shown=shown)
 
 
-UPPER_WORDS = {"id": "ID"}
+UPPER_WORDS = {"id": "ID", "ifsc": "IFSC"}
 
 
 def column_label(key: str) -> str:
@@ -146,6 +147,62 @@ TABS: tuple[TabSchema, ...] = (
             "payment_status",
             "reference",
             "vendor_name",
+        ),
+    ),
+    _tab(
+        "BankTransactions",
+        121,
+        "account_id",
+        "account_name",
+        "transaction_date",
+        "kind",
+        "direction",
+        "amount",
+        "currency",
+        "invoice_id",
+        "expense_id",
+        "transfer_id",
+        "party",
+        "reference",
+        "description",
+        "void_reason",
+        shown=(
+            "status",
+            "account_name",
+            "transaction_date",
+            "kind",
+            "direction",
+            "amount",
+            "currency",
+            "party",
+            "reference",
+            "description",
+        ),
+    ),
+    _tab(
+        "BankAccounts",
+        120,
+        "name",
+        "kind",
+        "bank_name",
+        "account_number",
+        "ifsc",
+        "currency",
+        "opening_balance",
+        "opening_date",
+        "is_default",
+        "notes",
+        shown=(
+            "status",
+            "name",
+            "kind",
+            "bank_name",
+            "account_number",
+            "ifsc",
+            "currency",
+            "opening_balance",
+            "opening_date",
+            "notes",
         ),
     ),
     _tab(
@@ -280,6 +337,8 @@ TABS: tuple[TabSchema, ...] = (
 
 # Tabs earlier versions made that hold nothing: removed when empty, else hidden.
 RETIRED_TABS = ("Organizations", "Users", "Jobs")
+# Their sheet IDs may still exist in older spreadsheets: never give them to a new tab.
+RETIRED_SHEET_IDS = frozenset({101, 102, 114})
 
 META_TAB = TabSchema("_Meta", ("key", "value"), 199, hidden=True)
 

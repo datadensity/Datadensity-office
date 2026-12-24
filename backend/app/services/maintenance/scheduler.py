@@ -31,6 +31,7 @@ from app.services.maintenance.drive_events import queue_arrange
 from app.services.maintenance.drive_folders import DriveFolders
 from app.services.maintenance.housekeeping import Housekeeping
 from app.services.maintenance.integrity import IntegrityService
+from app.services.spreadsheet_service import SpreadsheetService
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ class Maintenance:
     backups: BackupService
     integrity: IntegrityService
     drive: DriveFolders
+    spreadsheets: SpreadsheetService
 
 
 MaintenanceOpener = Callable[[uuid.UUID], contextlib.AbstractAsyncContextManager[Maintenance]]
@@ -98,9 +100,15 @@ class IntegrityJob:
 class ArrangeDriveJob:
     def __init__(self, open_maintenance: MaintenanceOpener) -> None:
         self._open = open_maintenance
+        # Organisations whose spreadsheet this process has already brought up
+        # to the current schema: checked once per process (i.e. per deploy).
+        self._upgraded: set[uuid.UUID] = set()
 
     async def __call__(self, job: ClaimedJob) -> None:
         async with self._open(uuid.UUID(job.payload["organization_id"])) as m:
+            if m.org.id not in self._upgraded:
+                await m.spreadsheets.upgrade(m.org)
+                self._upgraded.add(m.org.id)
             await m.drive.arrange(m.org)
 
 

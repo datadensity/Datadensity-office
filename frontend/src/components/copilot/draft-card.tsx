@@ -95,6 +95,11 @@ function facts(draft: Draft): [string, React.ReactNode][] {
         ["Category", draft.values.category],
         ["Payment", <StatusBadge key="p" status={draft.values.payment_status} />],
       ];
+    case "payment":
+      return [
+        ["Received", date(draft.values.payment_date)],
+        ["Reference", draft.values.reference ?? "—"],
+      ];
     default:
       return [
         ["Name", draft.values.name || "—"],
@@ -164,7 +169,12 @@ export function DraftCard({ draft, onSaved }: DraftCardProps) {
         newContactId = contact.id;
         setContactId(contact.id);
       }
-      step = draft.kind === "expense" ? "/expenses" : `/contacts/${draft.kind}s`;
+      step =
+        draft.kind === "expense"
+          ? "/expenses"
+          : draft.kind === "payment"
+            ? "/invoices"
+            : `/contacts/${draft.kind}s`;
       switch (draft.kind) {
         case "invoice": {
           const values = compact(draft.values);
@@ -220,6 +230,23 @@ export function DraftCard({ draft, onSaved }: DraftCardProps) {
           onSaved?.({ entity: "expense", id: expense.id });
           break;
         }
+        case "payment": {
+          const invoice = await financeApi.recordPayment(
+            org.id,
+            draft.target_id ?? "",
+            compact(draft.values),
+          );
+          setSaved({
+            href: `/invoices/${invoice.id}`,
+            label: `Open ${invoice.invoice_number}`,
+            message:
+              invoice.status === "PAID"
+                ? "Payment recorded. The invoice is fully paid."
+                : "Payment recorded.",
+          });
+          onSaved?.({ entity: "invoice", id: invoice.id });
+          break;
+        }
         default: {
           const kind = CONTACT_KIND[draft.kind];
           const contact = await financeApi.createContact(org.id, kind, compact(draft.values), {
@@ -247,6 +274,8 @@ export function DraftCard({ draft, onSaved }: DraftCardProps) {
   const action =
     draft.kind === "invoice_update"
       ? "Apply change"
+      : draft.kind === "payment"
+        ? "Record payment"
       : draft.kind === "customer" || draft.kind === "vendor"
         ? `Add ${CONTACT_NOUN[CONTACT_KIND[draft.kind]].one.toLowerCase()}`
         : "Create draft";

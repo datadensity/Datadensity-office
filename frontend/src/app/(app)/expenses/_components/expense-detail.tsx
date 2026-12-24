@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { AccountingStatus } from "@/components/accounting/accounting-status";
 import { RecordApproval } from "@/components/approvals/record-approval";
+import { AccountSelect } from "@/components/banking/account-select";
+import { PaymentLines } from "@/components/banking/payment-lines";
+import { defaultAccountId, useAccounts } from "@/components/banking/use-accounts";
 import { ReceiptPreview } from "@/components/documents/receipt-preview";
 import { ApiErrorAlert } from "@/components/finance/api-error-alert";
 import { LinesTable } from "@/components/finance/lines-table";
@@ -12,6 +15,7 @@ import { StatusBadge } from "@/components/finance/status-badge";
 import { useOrganization } from "@/components/session/session-provider";
 import { BackLink } from "@/components/ui/back-link";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/field";
 import { Loading } from "@/components/ui/loading";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
@@ -19,6 +23,7 @@ import { ApiError } from "@/lib/api/client";
 import { financeApi, type Expense, type ExpenseAction } from "@/lib/api/finance";
 import { canApprove, canManage } from "@/lib/api/organizations";
 import { formatDate } from "@/lib/locale";
+import { todayIso } from "@/lib/money";
 import { useResource } from "@/lib/use-resource";
 
 interface ActionSpec {
@@ -147,25 +152,35 @@ export function ExpenseDetail({ id }: { id: string }) {
               <span className="text-muted">Payment</span>
               <StatusBadge status={e.payment_status} />
             </div>
-            {manager && !cancelled && (
-              <Button
-                variant="secondary"
-                className="mt-5 w-full"
-                disabled={pending}
-                onClick={() =>
-                  void run(() =>
-                    financeApi.setPaymentStatus(
-                      org.id,
-                      e.id,
-                      e.payment_status === "PAID" ? "UNPAID" : "PAID",
-                      e.version,
-                    ),
-                  )
-                }
-              >
-                {e.payment_status === "PAID" ? "Mark as unpaid" : "Mark as paid"}
-              </Button>
+            {e.payment && (
+              <div className="mt-5 border-t border-line pt-5">
+                <PaymentLines
+                  lines={[e.payment]}
+                  voidEffect="The expense goes back to unpaid."
+                  onChanged={() => void expense.reload()}
+                />
+              </div>
             )}
+            {manager && !cancelled &&
+              (e.payment_status === "PAID" ? (
+                <Button
+                  variant="secondary"
+                  className="mt-5 w-full"
+                  disabled={pending}
+                  onClick={() =>
+                    void run(() =>
+                      financeApi.setPaymentStatus(org.id, e.id, {
+                        payment_status: "UNPAID",
+                        version: e.version,
+                      }),
+                    )
+                  }
+                >
+                  Mark as unpaid
+                </Button>
+              ) : (
+                <PayForm key={e.version} expense={e} pending={pending} onSubmit={run} />
+              ))}
           </Panel>
           {manager && !cancelled && (
             <Button
@@ -196,5 +211,80 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
       <span className="text-[11px] uppercase tracking-[0.16em] text-muted">{label}</span>
       <span className="text-fg">{children}</span>
     </div>
+  );
+}
+
+function PayForm({
+  expense,
+  pending,
+  onSubmit,
+}: {
+  expense: Expense;
+  pending: boolean;
+  onSubmit: (write: () => Promise<Expense>) => Promise<void>;
+}) {
+  const org = useOrganization();
+  const accounts = useAccounts();
+  const [account, setAccount] = useState("");
+  const [date, setDate] = useState(todayIso());
+  const [reference, setReference] = useState("");
+  // Banking is optional: with no accounts the expense is just marked paid.
+  const banking = (accounts.data?.length ?? 0) > 0;
+  const chosen = account || defaultAccountId(accounts.data, expense.currency);
+
+  function handleSubmit(ev: FormEvent) {
+    ev.preventDefault();
+    void onSubmit(() =>
+      financeApi.setPaymentStatus(org.id, expense.id, {
+        payment_status: "PAID",
+        version: expense.version,
+        account_id: banking ? chosen : undefined,
+        payment_date: date,
+        reference: reference.trim() || undefined,
+      }),
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4 border-t border-line pt-5">
+      {banking && (
+        <AccountSelect
+          id="paid-from"
+          label="Paid from"
+          accounts={accounts.data}
+          value={chosen}
+          onChange={setAccount}
+          currency={expense.currency}
+        />
+      )}
+      {banking && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date" htmlFor="paid-date">
+            <Input
+              id="paid-date"
+              type="date"
+              value={date}
+              onChange={(ev) => setDate(ev.target.value)}
+            />
+          </Field>
+          <Field label="Reference" htmlFor="paid-ref">
+            <Input
+              id="paid-ref"
+              value={reference}
+              onChange={(ev) => setReference(ev.target.value)}
+              placeholder="UTR / cheque"
+              maxLength={50}
+            />
+          </Field>
+        </div>
+      )}
+      <Button
+        type="submit"
+        variant="secondary"
+        disabled={pending || (!accounts.data && !accounts.error) || (banking && !chosen)}
+      >
+        Mark as paid
+      </Button>
+    </form>
   );
 }

@@ -16,9 +16,11 @@ from uuid import UUID
 
 from app.copilot.understanding import Topic, Understanding
 from app.documents.review import match_contact, parse_date
+from app.finance.banking import balance
 from app.finance.lifecycle import PAYABLE, display_status, is_overdue
 from app.finance.matching import ContactKeys
 from app.finance.money import ZERO
+from app.models.banking import AccountStatus, BankAccount, BankTransaction
 from app.models.contacts import Contact
 from app.models.expenses import Expense, ExpenseStatus, PaymentStatus
 from app.models.invoices import Invoice, InvoiceStatus
@@ -71,6 +73,8 @@ class Books:
     vendors: Sequence[Contact]
     invoices: Sequence[Invoice]
     expenses: Sequence[Expense]
+    accounts: Sequence[BankAccount] = ()
+    transactions: Sequence[BankTransaction] = ()
 
 
 # --- Helpers ------------------------------------------------------------------------------
@@ -462,6 +466,39 @@ def _overview(u: Understanding, b: Books, today: date) -> QueryResult:
     )
 
 
+# --- Bank and cash ------------------------------------------------------------------------
+
+
+def _bank_balances(u: Understanding, b: Books, today: date) -> QueryResult:
+    active = [a for a in b.accounts if a.status == AccountStatus.ACTIVE]
+    rows = [
+        Row(
+            {
+                "account": a.name,
+                "kind": a.kind.value.lower(),
+                "balance": _money(balance(a, b.transactions).balance),
+                "currency": a.currency,
+            },
+            href=f"/banking/accounts/{a.id}",
+        )
+        for a in active
+    ]
+    return _result(
+        Topic.BANK_BALANCES,
+        "Bank and cash balances",
+        [
+            Column("account", "Account"),
+            Column("kind", "Kind"),
+            Column("balance", "Balance", "money"),
+        ],
+        rows,
+        figures=_sum_by_currency(
+            "Total", active, lambda a: a.currency, lambda a: balance(a, b.transactions).balance
+        ),
+        notes=[] if active else ["No bank or cash accounts yet. Add them under Banking."],
+    )
+
+
 _RUNNERS: dict[Topic, Callable[[Understanding, Books, date], QueryResult]] = {
     Topic.OVERDUE_INVOICES: _overdue,
     Topic.OUTSTANDING_INVOICES: _outstanding,
@@ -471,6 +508,7 @@ _RUNNERS: dict[Topic, Callable[[Understanding, Books, date], QueryResult]] = {
     Topic.REVENUE: _revenue,
     Topic.INVOICES: _invoices,
     Topic.OVERVIEW: _overview,
+    Topic.BANK_BALANCES: _bank_balances,
 }
 
 

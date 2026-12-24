@@ -18,10 +18,13 @@ from uuid import UUID
 from app.copilot.understanding import Understanding
 from app.core.errors import DomainValidationError
 from app.documents.review import match_contact, parse_amount, parse_date
+from app.finance.banking import default_account, match_account
 from app.finance.categories import EXPENSE_CATEGORIES
 from app.finance.currency import is_currency
+from app.finance.lifecycle import PAYABLE
 from app.finance.matching import ContactKeys
 from app.finance.money import HUNDRED, ZERO, LineInput, Totals, calculate
+from app.models.banking import BankAccount
 from app.models.contacts import Contact
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.lines import LineItem
@@ -41,6 +44,7 @@ class DraftKind(StrEnum):
     CUSTOMER = "customer"
     VENDOR = "vendor"
     INVOICE_UPDATE = "invoice_update"
+    PAYMENT = "payment"  # a payment received on an invoice (D-047)
 
 
 @dataclass(frozen=True)
@@ -220,6 +224,35 @@ def _resolve(
     return contact, None
 
 
+def _account(
+    said: str,
+    accounts: Sequence[BankAccount],
+    currency: str,
+    notes: list[str],
+    problems: list[str],
+) -> BankAccount | None:
+    """The account money moved through (D-047). None, and nothing said, while
+    the business has no accounts."""
+    if not accounts:
+        return None
+    if said.strip():
+        account = match_account(said, accounts)
+        if account is None:
+            names = ", ".join(a.name for a in accounts if a.status == "ACTIVE")
+            problems.append(f"Which account is '{said}'? Your accounts: {names}.")
+            return None
+        notes.append(f"Account: {account.name}.")
+    else:
+        account = default_account(accounts)
+        if account is None:
+            problems.append("Which account did the money go through?")
+            return None
+        notes.append(f"Account: {account.name} (your default; say another to change it).")
+    if account.currency != currency:
+        problems.append(f"{account.name} holds {account.currency}, but this is in {currency}.")
+    return account
+
+
 # --- Drafts -------------------------------------------------------------------------------
 
 
@@ -278,7 +311,12 @@ def invoice_draft(
 
 
 def expense_draft(
-    u: Understanding, vendors: Sequence[Contact], *, today: date, base_currency: str
+    u: Understanding,
+    vendors: Sequence[Contact],
+    *,
+    today: date,
+    base_currency: str,
+    accounts: Sequence[BankAccount] = (),
 ) -> Draft:
     notes: list[str] = []
     problems: list[str] = []
@@ -293,7 +331,11 @@ def expense_draft(
     category = u.expense_category if u.expense_category in EXPENSE_CATEGORIES else "Other"
     if category == "Other":
         notes.append("Category: Other. Change it before confirming if a better one fits.")
-    paid = u.payment_status or "UNPAID"
+    # Naming the account it came out of says it is paid.
+    paid = u.payment_status or ("PAID" if u.bank_account.strip() else "UNPAID")
+    account = (
+        _account(u.bank_account, accounts, currency, notes, problems) if paid == "PAID" else None
+    )
     totals = _totals(lines, currency, problems)
     who = vendor.name if vendor else name
     return Draft(
@@ -307,6 +349,7 @@ def expense_draft(
             "reference": u.invoice_number[:50] or None,
             "currency": currency,
             "payment_status": paid,
+            "payment_account_id": str(account.id) if account else None,
             "lines": _line_values(lines),
         },
         currency=currency,
@@ -418,3 +461,98 @@ def invoice_update_draft(
         notes=notes,
         problems=problems,
     )
+
+
+def payment_draft(
+    u: Understanding,
+    invoices: Sequence[Invoice],
+    customers: Sequence[Contact],
+    accounts: Sequence[BankAccount],
+    *,
+    today: date,
+) -> Draft:
+    """A payment received on an invoice: named by number, or the customer's
+    unpaid invoice (the one whose balance matches the amount, else the oldest)."""
+    notes: list[str] = []
+    problems: list[str] = []
+    invoice = _paid_invoice(u, invoices, customers, notes, problems)
+    if invoice is None:
+        return Draft(DraftKind.PAYMENT, "Record a payment", {}, problems=problems)
+    if invoice.status not in PAYABLE:
+        state = invoice.status.value.replace("_", " ").lower()
+        problems.append(
+            f"{invoice.invoice_number} is {state}; payments are recorded on approved "
+            "or sent invoices."
+        )
+    amount = _amount(u.amount, "amount", problems) if u.amount.strip() else None
+    if amount is None and not u.amount.strip():
+        amount = invoice.balance
+        notes.append(f"The full balance of {invoice.balance} {invoice.currency}.")
+    if amount is not None and amount > invoice.balance:
+        problems.append(
+            f"{amount} is more than the {invoice.balance} {invoice.currency} still due "
+            f"on {invoice.invoice_number}."
+        )
+    when = _date(u.date, "date", problems) or today
+    account = _account(u.bank_account, accounts, invoice.currency, notes, problems)
+    who = invoice.customer_name or "the customer"
+    return Draft(
+        kind=DraftKind.PAYMENT,
+        title=f"Payment from {who} for {invoice.invoice_number}",
+        values={
+            "amount": _plain(amount) if amount is not None else "",
+            "account_id": str(account.id) if account else None,
+            "payment_date": when.isoformat(),
+            "reference": None,
+            "version": invoice.version,
+        },
+        currency=invoice.currency,
+        totals=Totals(amount, ZERO, amount) if amount is not None else None,
+        target_id=invoice.id,
+        notes=notes,
+        problems=problems,
+    )
+
+
+def _paid_invoice(
+    u: Understanding,
+    invoices: Sequence[Invoice],
+    customers: Sequence[Contact],
+    notes: list[str],
+    problems: list[str],
+) -> Invoice | None:
+    if u.invoice_number.strip():
+        found = find_invoice(u.invoice_number, invoices)
+        if found is None:
+            problems.append(f"No invoice {u.invoice_number} was found.")
+        return found
+    name = u.customer_name.strip()
+    if not name:
+        problems.append("Which invoice was paid? Give its number or the customer's name.")
+        return None
+    match = match_contact(ContactKeys(name, None), customers)
+    if match is None:
+        problems.append(f"No customer named '{name}'.")
+        return None
+    unpaid = sorted(
+        (i for i in invoices if i.customer_id == match.id and i.status in PAYABLE),
+        key=lambda i: (i.due_date, i.invoice_number),
+    )
+    if not unpaid:
+        problems.append(f"{match.name} has no invoices waiting for payment.")
+        return None
+    try:
+        amount = parse_amount(u.amount) if u.amount.strip() else None
+    except ValueError:
+        amount = None
+    exact = [i for i in unpaid if amount is not None and i.balance == amount]
+    chosen = exact[0] if exact else unpaid[0]
+    if len(unpaid) > 1:
+        why = "its balance matches" if exact else "it is the oldest"
+        others = ", ".join(i.invoice_number for i in unpaid if i.id != chosen.id)
+        notes.append(
+            f"{match.name} has {len(unpaid)} unpaid invoices; this goes to "
+            f"{chosen.invoice_number} because {why}. Others: {others}. "
+            "Name the invoice number to choose another."
+        )
+    return chosen

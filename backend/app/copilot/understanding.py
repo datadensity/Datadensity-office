@@ -22,6 +22,7 @@ class Intent(StrEnum):
     CREATE_CUSTOMER = "create_customer"
     CREATE_VENDOR = "create_vendor"
     UPDATE_INVOICE = "update_invoice"  # due date or notes of a draft
+    RECORD_PAYMENT = "record_payment"  # a customer paid an invoice (D-047)
     FIND_RECORDS = "find_records"  # "show me invoice INV-00012", "Acme's invoices"
     QUESTION = "question"  # "how much do we owe vendors?"
     UNCLEAR = "unclear"  # not a finance instruction, or too vague to act on
@@ -34,6 +35,7 @@ COMMANDS = frozenset(
         Intent.CREATE_CUSTOMER,
         Intent.CREATE_VENDOR,
         Intent.UPDATE_INVOICE,
+        Intent.RECORD_PAYMENT,
     }
 )
 
@@ -49,6 +51,7 @@ class Topic(StrEnum):
     REVENUE = "revenue"  # invoiced (and paid) in a period
     INVOICES = "invoices"  # find invoices by customer, number, status, period
     OVERVIEW = "overview"
+    BANK_BALANCES = "bank_balances"  # how much is in each bank and cash account
     NONE = "none"
 
 
@@ -94,6 +97,7 @@ class Understanding(BaseModel):
     payment_terms_days: Text = ""
     expense_category: Text = ""
     payment_status: Literal["", "PAID", "UNPAID"] = ""
+    bank_account: Text = ""  # "HDFC", "cash": where money arrived or was paid from
     topic: Topic = Topic.NONE
     invoice_status: Text = ""
     date_from: Text = ""
@@ -155,6 +159,10 @@ UNDERSTANDING_SCHEMA: dict[str, Any] = {
             "enum": ["", "PAID", "UNPAID"],
             "description": "For an expense: already paid, or still to pay. Empty if unsaid.",
         },
+        "bank_account": _string(
+            "The bank or cash account money went into or came out of, as written: "
+            "'HDFC', 'cash', 'ICICI current'. Empty if not said."
+        ),
         "topic": {
             "type": "string",
             "enum": [t.value for t in Topic],

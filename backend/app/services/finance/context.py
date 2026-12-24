@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from app.models.accounting import SyncRecord
 from app.models.approvals import ApprovalRequest
+from app.models.banking import BankAccount, BankTransaction
 from app.models.contacts import Customer, Vendor
 from app.models.documents import Document
 from app.models.expenses import Expense
@@ -35,6 +36,8 @@ class FinanceContext:
     approvals: Repository[ApprovalRequest]
     messages: Repository[Message]
     accounting: Repository[SyncRecord]  # AccountingSync tab (Phase 10)
+    bank_accounts: Repository[BankAccount]  # D-047
+    bank_transactions: Repository[BankTransaction]
     # Who is acting, as written to the audit log ("user:<email>", "system:<name>").
     actor: str = "system"
 

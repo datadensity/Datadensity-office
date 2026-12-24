@@ -37,6 +37,9 @@ Intents:
 - record_expense: something the business bought or paid for.
 - create_customer / create_vendor: add a contact, nothing else.
 - update_invoice: change the due date or notes of an existing invoice (by number).
+- record_payment: a customer paid an invoice ("ABC paid 25,000", "received payment \
+for INV-00012 in HDFC"). Put the invoice number if given, the customer, the \
+amount, the date and the account.
 - find_records: show specific invoices or expenses ("show INV-00012", "Acme's invoices").
 - question: a question about the books ("how much do vendors owe..", "what's overdue").
 - unclear: anything else, or too vague to act on. Say what you need in `missing`.
@@ -47,7 +50,11 @@ customer_balances (who owes us), owed_to_vendors (unpaid expenses), expenses \
 (spending in a period), revenue (invoiced in a period), invoices (a filtered \
 list), overview (general state of the books). Put any period in date_from / \
 date_to, resolved against today's date ("this month", "last quarter", "in \
-November"). Leave them empty when no period is mentioned.
+November"). Leave them empty when no period is mentioned. bank_balances: how much \
+money is in the bank or cash accounts.
+
+Put the account money went into or came out of in bank_account, as written \
+("HDFC", "cash", "card"), for payments received and for expenses already paid.
 
 Copy names as written: never invent a customer, vendor, amount or date. \
 Leave a field empty when the instruction does not give it. Earlier turns of \

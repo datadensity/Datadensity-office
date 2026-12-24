@@ -12,19 +12,24 @@ one request per tab that the overview needs anyway.
 """
 
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
 from app.approvals.workflow import OPEN
+from app.finance.banking import balance
 from app.models.approvals import ApprovalRequest, ApprovalStatus
+from app.models.banking import AccountKind, AccountStatus
 from app.models.documents import Document, DocumentStatus, ProcessingStatus
 from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.messages import Message, MessageStatus
 from app.services.finance.context import FinanceContext
 from app.services.finance.summary import FinanceSummary, summarise_records
+
+logger = logging.getLogger(__name__)
 
 ACTIVITY_LIMIT = 12
 
@@ -58,10 +63,22 @@ class ActivityItem:
 
 
 @dataclass
+class AccountBalance:
+    id: UUID
+    name: str
+    kind: AccountKind
+    currency: str
+    balance: Decimal
+    is_default: bool
+
+
+@dataclass
 class Overview:
     summary: FinanceSummary
     attention: Attention
     activity: list[ActivityItem] = field(default_factory=list)
+    # Active bank and cash accounts (D-047); None if they couldn't be read.
+    accounts: list[AccountBalance] | None = None
 
 
 def _viewer(ctx: FinanceContext) -> str:
@@ -144,7 +161,28 @@ async def overview(ctx: FinanceContext, *, limit: int = ACTIVITY_LIMIT) -> Overv
         summary=summary,
         attention=_attention(ctx, approvals, documents, messages),
         activity=items[:limit],
+        accounts=await _accounts(ctx),
     )
+
+
+async def _accounts(ctx: FinanceContext) -> list[AccountBalance] | None:
+    """Balances for the overview. Never fails the overview: a sheet that has
+    not been upgraded yet (D-047) simply shows no accounts."""
+    org = ctx.organization_id
+    try:
+        accounts, transactions = await asyncio.gather(
+            ctx.bank_accounts.list(org), ctx.bank_transactions.list(org)
+        )
+    except Exception:
+        logger.warning("bank accounts unreadable", exc_info=True)
+        return None
+    return [
+        AccountBalance(
+            a.id, a.name, a.kind, a.currency, balance(a, transactions).balance, a.is_default
+        )
+        for a in sorted(accounts, key=lambda a: (not a.is_default, a.created_at))
+        if a.status == AccountStatus.ACTIVE
+    ]
 
 
 # --- Activity items -------------------------------------------------------------------

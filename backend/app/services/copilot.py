@@ -23,6 +23,7 @@ from app.copilot.drafts import (
     find_invoice,
     invoice_draft,
     invoice_update_draft,
+    payment_draft,
 )
 from app.copilot.queries import Books, QueryResult, findings, run_query
 from app.copilot.understanding import (
@@ -34,15 +35,17 @@ from app.copilot.understanding import (
     Understanding,
 )
 from app.core.errors import ExternalServiceError
+from app.models.banking import BankAccount
+from app.services.finance.banking import readable_transactions
 from app.services.finance.context import FinanceContext
 from app.services.finance.invoices import DEFAULT_PAYMENT_TERMS_DAYS, InvoiceService
 
 logger = logging.getLogger(__name__)
 
 HELP = (
-    "I can draft invoices, expenses, customers and vendors, change a draft invoice's due "
-    "date or notes, find records, and answer questions about what is owed, overdue, spent "
-    "or invoiced. What would you like to do?"
+    "I can draft invoices, expenses, customers and vendors, record a payment a customer "
+    "made, change a draft invoice's due date or notes, find records, and answer questions "
+    "about what is owed, overdue, spent, invoiced or in the bank. What would you like to do?"
 )
 
 
@@ -115,7 +118,19 @@ class CopilotService:
                 )
             case Intent.RECORD_EXPENSE:
                 draft = expense_draft(
-                    u, await self._ctx.vendors.list(org), today=today, base_currency=base
+                    u,
+                    await self._ctx.vendors.list(org),
+                    today=today,
+                    base_currency=base,
+                    accounts=await self._accounts(),
+                )
+            case Intent.RECORD_PAYMENT:
+                draft = payment_draft(
+                    u,
+                    await self._ctx.invoices.list(org),
+                    await self._ctx.customers.list(org),
+                    await self._accounts(),
+                    today=today,
                 )
             case Intent.CREATE_CUSTOMER:
                 draft = contact_draft(u, "customers", await self._ctx.customers.list(org))
@@ -126,6 +141,14 @@ class CopilotService:
                 lines = (await InvoiceService(self._ctx).get(invoice.id)).lines if invoice else []
                 draft = invoice_update_draft(u, invoice, lines or [])
         return CopilotReply(u.intent, _draft_reply(draft), draft=draft)
+
+    async def _accounts(self) -> list[BankAccount]:
+        """Bank and cash accounts; none while the spreadsheet predates them (D-047)."""
+        try:
+            return await self._ctx.bank_accounts.list(self._ctx.organization_id)
+        except Exception:
+            logger.warning("bank accounts unreadable", exc_info=True)
+            return []
 
     # --- Questions ------------------------------------------------------------------
 
@@ -138,6 +161,8 @@ class CopilotService:
             vendors=await self._ctx.vendors.list(org),
             invoices=await self._ctx.invoices.list(org),
             expenses=await self._ctx.expenses.list(org),
+            accounts=await self._accounts(),
+            transactions=await readable_transactions(self._ctx) or [],
         )
         result = run_query(u, books, self._ctx.today())
         if result is None:  # pragma: no cover - every topic but NONE has a runner
@@ -155,7 +180,9 @@ class CopilotService:
 def _draft_reply(draft: Draft) -> str:
     if draft.problems:
         return " ".join(draft.problems)
-    action = "apply" if draft.kind == DraftKind.INVOICE_UPDATE else "save"
+    action = {DraftKind.INVOICE_UPDATE: "apply", DraftKind.PAYMENT: "record"}.get(
+        draft.kind, "save"
+    )
     return (
         f"{draft.title} is ready. Check it below and confirm to {action} it; "
         "nothing is saved until then."

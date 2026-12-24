@@ -46,6 +46,7 @@ npx tsc --noEmit && npm run lint && npm run build
 | Message processing (Gmail, Slack, WhatsApp) | `test_channels_api.py`, `test_channel_rules.py` |
 | Accounting synchronisation | `test_accounting.py` |
 | Overview | `test_overview_api.py` |
+| Bank and cash accounts, payments into accounts, transfers, voids, sheet upgrade | `test_banking.py` |
 | Pilot feedback and usage report | `test_feedback.py` |
 | Google API clients, connected integrations | `test_google_api.py`, `test_integrations.py` |
 
@@ -106,6 +107,17 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Invoice page → Download PDF: a file named after the invoice number; "TAX INVOICE" with your details, the customer, lines, totals and amount in words. A draft shows a DRAFT watermark.
 - [ ] AuditLog tab has a row for each change.
 
+**2a. Banking**
+- [ ] Banking → Add account: "HDFC Current" (bank, opening balance as of today) → it becomes the default. Add "Cash" (cash).
+- [ ] Record a payment on an invoice → "Received into" shows HDFC → the HDFC passbook has the receipt and the balance went up. The invoice lists it under Payments received.
+- [ ] Void that receipt → the invoice's balance due goes back up; the line stays, struck through.
+- [ ] Expense → Mark as paid from Cash → the Cash balance goes down. Mark as unpaid → the payment is voided.
+- [ ] New expense with "Already paid" → "Paid from" appears.
+- [ ] Transfer 5,000 from HDFC to Cash → both balances change; voiding one side voids both.
+- [ ] New entry → Money in "Owner's capital" → the balance goes up.
+- [ ] Dashboard shows Bank & cash with the same balances. The sheet has BankAccounts and BankTransactions tabs.
+- [ ] Copilot: "Received 25000 from <customer> into HDFC" → payment draft for the right invoice → Record payment. "What's our bank balance?" → the balances.
+
 **3. Documents and AI**
 - [ ] Documents: upload a real PDF bill → status moves to "needs review" within a minute.
 - [ ] The document page shows the extracted fields; uncertain fields are marked.
@@ -137,7 +149,7 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Cancel a synced draft → deleted in Xero.
 
 **8. Reliability**
-- [ ] Spreadsheet: visible tabs are Invoices, Expenses, Customers, Vendors, Documents with a light header and bands; no ids or row hashes show; invoices show the customer name and expenses the vendor name. Rename a customer → its name on invoices follows within a minute.
+- [ ] Spreadsheet: visible tabs are Invoices, Expenses, BankTransactions, BankAccounts, Customers, Vendors, Documents with a light header and bands; no ids or row hashes show; invoices show the customer name and expenses the vendor name. Rename a customer → its name on invoices follows within a minute.
 - [ ] Drive folder: within a minute of a change it has Inbox, Customers, Vendors, Miscellaneous expenses, Other documents and Backups. An uploaded file sits in Inbox; once linked to an expense it moves to Vendors/<vendor> (or Miscellaneous expenses); an approved invoice's PDF appears in Customers/<customer>.
 - [ ] Settings → Backups → Back up now → a dated copy in the Drive folder.
 - [x] Restore a backup (owner, type RESTORE) → the old sheet is renamed "(replaced …)" and kept as a "Before a restore" row; restoring that row undoes it.

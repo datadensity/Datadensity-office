@@ -5,6 +5,7 @@ import { Panel } from "@/components/ui/panel";
 import { financeApi } from "@/lib/api/finance";
 import { useResource } from "@/lib/use-resource";
 import { ActivityFeed } from "./activity-feed";
+import { BankBalances } from "./bank-balances";
 import { FinanceOverview } from "./finance-overview";
 import { SetupChecklist } from "./setup-checklist";
 import { WaitingList } from "./waiting-list";
@@ -25,6 +26,7 @@ export function DashboardView() {
         </Panel>
 
         <div className="flex flex-col gap-6">
+          <BankBalances accounts={data?.accounts} />
           <Panel title="Waiting for you">
             <WaitingList attention={data?.attention ?? null} />
           </Panel>

@@ -117,6 +117,7 @@ class Runtime:
                 backups=BackupService(db, self.workspace, spreadsheets, self.write_lock),
                 integrity=IntegrityService(db, spreadsheets),
                 drive=DriveFolders(db, self.workspace, spreadsheets),
+                spreadsheets=spreadsheets,
             )
 
     @contextlib.asynccontextmanager

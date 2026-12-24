@@ -2,6 +2,7 @@
  * Finance API (backend/app/api/routes/{contacts,invoices,expenses,finance}.py).
  * Amounts are decimal strings ("1234.50"): never parse them into floats for maths.
  */
+import type { AccountKind, Transaction } from "./banking";
 import { apiFetch, apiUrl } from "./client";
 
 export type Amount = string;
@@ -110,6 +111,17 @@ export interface Invoice {
   updated_at: string;
   /** Present on single-invoice responses only. */
   lines: Line[] | null;
+  /** Payments into bank or cash accounts, oldest first, void ones included.
+   * Single-invoice responses only; null while the spreadsheet predates banking. */
+  receipts?: Transaction[] | null;
+}
+
+export interface PaymentInput {
+  amount: Amount;
+  version: number;
+  account_id?: string;
+  payment_date?: string;
+  reference?: string;
 }
 
 export interface InvoiceInput {
@@ -150,6 +162,8 @@ export interface Expense {
   created_at: string;
   updated_at: string;
   lines: Line[] | null;
+  /** The posted payment from a bank or cash account, when paid. */
+  payment?: Transaction | null;
 }
 
 export interface ExpenseInput {
@@ -160,6 +174,8 @@ export interface ExpenseInput {
   reference?: string;
   currency?: string;
   payment_status: PaymentStatus;
+  /** When paid: the account it was paid from (omit for the default account). */
+  payment_account_id?: string;
   lines: LineInput[];
   /** On create only: the receipt or bill it was read from (links both ways). */
   document_id?: string;
@@ -212,10 +228,21 @@ export interface ActivityItem {
   currency: string | null;
 }
 
+export interface AccountBalance {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  currency: string;
+  balance: Amount;
+  is_default: boolean;
+}
+
 export interface Overview {
   summary: FinanceSummary;
   attention: Attention;
   activity: ActivityItem[];
+  /** Active bank and cash accounts; null while the spreadsheet predates banking. */
+  accounts?: AccountBalance[] | null;
 }
 
 export interface FinanceReference {
@@ -323,10 +350,10 @@ export const financeApi = {
       method: "POST",
       json: { version },
     }),
-  recordPayment: (orgId: string, id: string, amount: Amount, version: number) =>
+  recordPayment: (orgId: string, id: string, input: PaymentInput) =>
     apiFetch<Invoice>(`${org(orgId)}/invoices/${id}/payments`, {
       method: "POST",
-      json: { amount, version },
+      json: input,
     }),
 
   // Expenses
@@ -367,9 +394,19 @@ export const financeApi = {
       method: "POST",
       json: { version },
     }),
-  setPaymentStatus: (orgId: string, id: string, payment_status: PaymentStatus, version: number) =>
+  setPaymentStatus: (
+    orgId: string,
+    id: string,
+    input: {
+      payment_status: PaymentStatus;
+      version: number;
+      account_id?: string;
+      payment_date?: string;
+      reference?: string;
+    },
+  ) =>
     apiFetch<Expense>(`${org(orgId)}/expenses/${id}/payment-status`, {
       method: "POST",
-      json: { payment_status, version },
+      json: input,
     }),
 };

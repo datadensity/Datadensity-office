@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { AccountSelect } from "@/components/banking/account-select";
+import { defaultAccountId, useAccounts } from "@/components/banking/use-accounts";
 import { useOrganization } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -57,6 +59,8 @@ export function ExpenseForm({
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(
     initial?.payment_status ?? draft?.payment_status ?? "UNPAID",
   );
+  const accounts = useAccounts();
+  const [paidFrom, setPaidFrom] = useState(initial?.payment?.account_id ?? "");
   const [lines, setLines] = useState<LineDraft[]>(() =>
     initial ? linesFrom(initial.lines) : linesFromInputs(draft?.lines),
   );
@@ -67,6 +71,10 @@ export function ExpenseForm({
 
   const selected = vendors.data?.find((v) => v.id === vendor);
   const effectiveCurrency = currency || selected?.currency || org.base_currency;
+  // Banking is optional: with no accounts a paid expense is just marked paid.
+  const banking = (accounts.data?.length ?? 0) > 0;
+  const paid = paymentStatus === "PAID";
+  const account = paidFrom || defaultAccountId(accounts.data, effectiveCurrency);
 
   async function save(allowDuplicate = false) {
     setPending(true);
@@ -79,6 +87,7 @@ export function ExpenseForm({
       description,
       currency,
       payment_status: paymentStatus,
+      payment_account_id: paid && banking ? account || undefined : undefined,
       lines: toLineInputs(lines),
     };
     try {
@@ -174,6 +183,17 @@ export function ExpenseForm({
             <option value="PAID">Already paid</option>
           </Select>
         </Field>
+        {paid && banking && (
+          <AccountSelect
+            id="e-paid-from"
+            label="Paid from"
+            accounts={accounts.data}
+            value={account}
+            onChange={setPaidFrom}
+            currency={effectiveCurrency}
+            error={errors.payment_account_id}
+          />
+        )}
         <Field label="Currency" htmlFor="e-currency" error={errors.currency}>
           <Select id="e-currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="">

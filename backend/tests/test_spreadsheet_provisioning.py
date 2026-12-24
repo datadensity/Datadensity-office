@@ -76,7 +76,15 @@ def test_provisioning_creates_folder_spreadsheet_and_all_tabs(client, google, go
             assert sheet.banding_id is not None
             assert sheet.hidden_columns == set(range(len(tab.columns))) - shown
     visible = [s.title for s in ss.sheets if not s.hidden]
-    assert visible == ["Invoices", "Expenses", "Customers", "Vendors", "Documents"]
+    assert visible == [
+        "Invoices",
+        "Expenses",
+        "BankTransactions",
+        "BankAccounts",
+        "Customers",
+        "Vendors",
+        "Documents",
+    ]
     invoices = ss.by_title("Invoices")
     assert invoices.rows[0][:3] == ["ID", "Organization ID", "Version"]
     assert {invoices.rows[0][i] for i in range(len(invoices.rows[0]))} - {
@@ -241,3 +249,13 @@ def test_restyling_updates_existing_bands_instead_of_adding_more(client, google,
     meta = google_apis.spreadsheets[only_spreadsheet(google_apis)].by_title(META_TAB.name)
     meta.rows = [r for r in meta.rows if r and r[0] != "style_version"]  # an older style
     assert provision(client, org).json()["state"] == "ready"
+
+
+def test_new_tabs_never_reuse_a_retired_sheet_id():
+    """Older spreadsheets may still hold a retired tab (hidden, not deleted), so a
+    new tab with its sheet ID would make the upgrade fail."""
+    from app.storage.schema import RETIRED_SHEET_IDS
+
+    ids = [t.sheet_id for t in ALL_TABS]
+    assert len(ids) == len(set(ids))
+    assert not set(ids) & RETIRED_SHEET_IDS

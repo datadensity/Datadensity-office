@@ -12,11 +12,18 @@ export type Intent =
   | "create_customer"
   | "create_vendor"
   | "update_invoice"
+  | "record_payment"
   | "find_records"
   | "question"
   | "unclear";
 
-export type DraftKind = "invoice" | "expense" | "customer" | "vendor" | "invoice_update";
+export type DraftKind =
+  | "invoice"
+  | "expense"
+  | "customer"
+  | "vendor"
+  | "invoice_update"
+  | "payment";
 
 export interface Turn {
   role: "user" | "assistant";
@@ -42,7 +49,18 @@ export interface ExpenseDraftValues {
   reference: string | null;
   currency: string;
   payment_status: PaymentStatus;
+  /** When paid: the bank or cash account it was paid from. */
+  payment_account_id?: string | null;
   lines: LineInput[];
+}
+
+/** A payment received against an invoice (`target_id`), into a bank or cash account. */
+export interface PaymentDraftValues {
+  amount: Amount;
+  account_id: string | null;
+  payment_date: string;
+  reference: string | null;
+  version: number;
 }
 
 export interface ContactDraftValues {
@@ -71,6 +89,7 @@ export type Draft =
       values: InvoiceDraftValues;
     })
   | (DraftBase & { kind: "expense"; values: ExpenseDraftValues })
+  | (DraftBase & { kind: "payment"; values: PaymentDraftValues })
   | (DraftBase & { kind: "customer" | "vendor"; values: ContactDraftValues });
 
 export type ColumnKind = "text" | "date" | "money" | "number" | "status";

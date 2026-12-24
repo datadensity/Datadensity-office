@@ -24,6 +24,7 @@ from app.integrations.google_api import (
 from app.integrations.google_drive import DriveClient
 from app.models.accounting import SyncRecord
 from app.models.approvals import ApprovalRequest
+from app.models.banking import BankAccount, BankTransaction
 from app.models.base import BaseRecord
 from app.models.contacts import Customer, Vendor
 from app.models.documents import Document
@@ -178,6 +179,19 @@ class SpreadsheetService:
             plan = await provisioner.repair(org.spreadsheet_id, str(org.id), fresh=fresh)  # type: ignore[arg-type]
         return self._state_for(org, plan)
 
+    async def upgrade(self, org: Organization) -> SpreadsheetStatus:
+        """Repair the spreadsheet if it needs it and nothing blocks the repair.
+
+        Run once per deploy by the maintenance pass (D-047), so a new schema
+        (added tabs or columns, never removals: D-015) reaches every sheet
+        without anyone pressing Repair. A blocked sheet is left for a person.
+        """
+        status = await self.status(org)
+        if status.state != SpreadsheetState.NEEDS_REPAIR:
+            return status
+        logger.info("spreadsheet upgraded", extra={"organization_id": str(org.id)})
+        return await self.provision(org)
+
     async def integrity(self, org: Organization) -> list[TabReport]:
         if not org.spreadsheet_id:
             raise ConflictError("Create the spreadsheet first.")
@@ -236,5 +250,7 @@ class SpreadsheetService:
             approvals=repo("Approvals", ApprovalRequest),
             messages=repo("Messages", Message, audited=False),
             accounting=repo("AccountingSync", SyncRecord, audited=False),
+            bank_accounts=repo("BankAccounts", BankAccount),
+            bank_transactions=repo("BankTransactions", BankTransaction),
             actor=actor,
         )

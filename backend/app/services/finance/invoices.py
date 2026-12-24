@@ -23,11 +23,13 @@ from app.finance.lifecycle import (
 from app.finance.money import ZERO, quantize
 from app.finance.numbering import next_invoice_number, same_number
 from app.models.approvals import ApprovalEntity
+from app.models.banking import BankTransaction, TransactionKind
 from app.models.contacts import Customer
 from app.models.documents import LinkedEntity
 from app.models.invoices import Invoice, InvoiceStatus
 from app.models.lines import InvoiceItem
 from app.services.finance.approval_links import supersede_approvals
+from app.services.finance.banking import account_for, mark_void, post, readable_transactions
 from app.services.finance.contacts import customer_service
 from app.services.finance.context import FinanceContext
 from app.services.finance.document_links import mark_linked, require_linkable
@@ -59,6 +61,11 @@ class NewInvoiceInput(InvoiceInput):
 class PaymentInput(InputModel):
     amount: Amount
     version: int = Field(description="The invoice version you last read.")
+    # The bank or cash account it arrived in (D-047). Omit for the default account.
+    account_id: UUID | None = None
+    # Omit for today.
+    payment_date: date | None = None
+    reference: ShortText | None = None  # UTR, cheque number
 
 
 class DuplicateInvoiceNumber(ConflictError):
@@ -71,6 +78,7 @@ class InvoiceView:
     customer: Customer | None  # None only if the customer row is missing or unreadable
     status: InvoiceStatus  # as displayed: OVERDUE instead of SENT past the due date
     lines: list[InvoiceItem] | None = None  # detail views only
+    receipts: list[BankTransaction] | None = None  # detail views only, incl. void ones
 
 
 @dataclass(frozen=True)
@@ -273,16 +281,36 @@ class InvoiceService:
                     f"The payment is more than the {current.balance} {current.currency} due.",
                     details={"balance": str(current.balance)},
                 )
+            account = await account_for(self._ctx, payment.account_id, current.currency)
+            receipt = None
+            if account:
+                receipt = await post(
+                    self._ctx,
+                    account,
+                    TransactionKind.RECEIPT,
+                    amount,
+                    payment.payment_date or self._ctx.today(),
+                    invoice_id=current.id,
+                    party=current.customer_name,
+                    reference=payment.reference,
+                    description=f"Payment for {current.invoice_number}",
+                )
             paid = current.amount_paid + amount
-            saved = await self._ctx.invoices.update(
-                current.model_copy(
-                    update={
-                        "amount_paid": paid,
-                        "status": status_after_payment(current.total, paid),
-                    }
-                ),
-                expected_version=payment.version,
-            )
+            try:
+                saved = await self._ctx.invoices.update(
+                    current.model_copy(
+                        update={
+                            "amount_paid": paid,
+                            "status": status_after_payment(current.total, paid),
+                        }
+                    ),
+                    expected_version=payment.version,
+                )
+            except Exception:
+                # Keep the account's balance true: the invoice didn't take the payment.
+                if receipt:
+                    await mark_void(self._ctx, receipt, "The invoice could not be updated.")
+                raise
             return await self._view(saved)
 
     # --- Internals --------------------------------------------------------------------
@@ -293,7 +321,18 @@ class InvoiceService:
         except Exception:
             customer = None
         lines = await self._lines.read(invoice.id, invoice.line_set_id)
-        return InvoiceView(invoice, customer, display_status(invoice, self._ctx.today()), lines)
+        known = await readable_transactions(self._ctx)
+        receipts = (
+            None
+            if known is None
+            else sorted(
+                (t for t in known if t.invoice_id == invoice.id),
+                key=lambda t: (t.transaction_date, t.created_at),
+            )
+        )
+        return InvoiceView(
+            invoice, customer, display_status(invoice, self._ctx.today()), lines, receipts
+        )
 
     @staticmethod
     def _check_version(current: Invoice, version: int) -> None:

@@ -378,3 +378,31 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
   - Chrome and Edge send the audio to Google's or Microsoft's speech service to recognise it, and need an internet connection. Safari recognises on the device. This is the browser's doing, not a call by LedgerPilot.
   - Recognition quality depends on the browser and the microphone. Amounts are best said as numbers ("twenty-five thousand rupees") and checked before sending.
   - The microphone works only over HTTPS or on localhost (production is HTTPS).
+
+### D-047 · Bank and cash accounts (banking, part 1) — 2026-12-24
+
+- **Context:** The owner wants Tally-style banking: money received and paid should land in a named account (HDFC, cash, a card), each with a balance. Bank statement import and reconciliation are part 2; live bank feeds (RBI Account Aggregator) are not planned.
+- **Decision:**
+  - **Accounts** (`BankAccounts` tab): a name, a kind (bank, cash, card, wallet), optional bank name, account number and IFSC, a currency, an opening balance on an opening date, and one default account. Accounts are archived, never deleted.
+  - **Transactions** (`BankTransactions` tab): one row per movement of money, always a positive amount with a direction (in or out) and a kind:
+    - `RECEIPT`: a payment recorded on an invoice.
+    - `PAYMENT`: an expense marked as paid.
+    - `TRANSFER_OUT` / `TRANSFER_IN`: the two halves of a transfer between accounts (e.g. a cash withdrawal), sharing a `transfer_id`.
+    - `DEPOSIT` / `WITHDRAWAL`: any other money in or out, typed in by hand.
+  - **Balance** = opening balance + money in − money out, over posted transactions. Calculated on read, never stored.
+  - **Invoices:** recording a payment names the account, the date and a reference (UTR or cheque number). It writes a `RECEIPT` and raises the invoice's amount paid, as before.
+  - **Expenses:** marking one as paid (or saving it as "already paid") names the account it was paid from and writes a `PAYMENT` for its total. Marking it unpaid voids that payment.
+  - **Mistakes are voided, not deleted.** Voiding a receipt lowers the invoice's amount paid again (status Partially paid, or Sent when nothing is left). Voiding a payment marks the expense unpaid. Voiding one half of a transfer voids both.
+  - **One currency per account.** A record in another currency can't be paid into or from it.
+  - **Who:** owners and admins add accounts and record or void entries; every member can see them.
+  - **Without accounts nothing changes:** until the first account exists, payments are recorded as before, with no transaction. Once accounts exist, the default account is used when none is named.
+  - **Copilot:** "Received 25,000 from ABC into HDFC" drafts a payment on the right invoice; "paid by cash" on an expense names the cash account; "What's our bank balance?" lists the balances.
+  - **Sheet upgrade:** the spreadsheet schema goes to 8. The hourly maintenance pass (and the one after each change) repairs a sheet whose schema is older, if nothing blocks the repair, so nobody has to press Repair after an update.
+- **Why:** Money is only useful with an account attached: "how much is in HDFC?" is the first question Tally answers. Recording the account at the moment money moves (on the invoice, on the expense) keeps one source of truth: the invoice's amount paid and the receipts always agree.
+- **Alternatives:** A payments tab without accounts (no balances). Storing balances on the account (drifts after a hand edit or a failed write). Double-entry ledgers (more than a founder needs before reconciliation exists).
+- **Consequences:**
+  - Payments recorded before accounts existed have no transaction. They can be entered by hand as a deposit if the balance should include them; the opening balance is the simpler fix.
+  - Bank charges and interest are entered as withdrawals or deposits, or as expenses paid from the account.
+  - Foreign-currency receipts into an INR account need a conversion that part 1 doesn't do.
+  - Statement import, matching and reconciliation come in part 2.
+

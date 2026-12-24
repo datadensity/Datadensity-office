@@ -21,11 +21,19 @@ from app.finance.lifecycle import (
 )
 from app.finance.money import ZERO, Totals
 from app.models.approvals import ApprovalEntity
+from app.models.banking import BankAccount, BankTransaction, TransactionKind, TransactionStatus
 from app.models.contacts import Vendor
 from app.models.documents import LinkedEntity
 from app.models.expenses import Expense, ExpenseStatus, PaymentStatus
 from app.models.lines import ExpenseItem
 from app.services.finance.approval_links import supersede_approvals
+from app.services.finance.banking import (
+    account_for,
+    linked,
+    mark_void,
+    post,
+    readable_transactions,
+)
 from app.services.finance.contacts import PossibleDuplicate, vendor_service
 from app.services.finance.context import FinanceContext
 from app.services.finance.document_links import mark_linked, require_linkable
@@ -48,6 +56,9 @@ class ExpenseInput(InputModel):
     # Omit to use the vendor's currency, else the organisation's.
     currency: Currency | None = None
     payment_status: PaymentStatus = PaymentStatus.UNPAID
+    # When paid: the bank or cash account it was paid from (D-047). Omit for
+    # the default account, or on an update to keep the account already used.
+    payment_account_id: UUID | None = None
     lines: Lines
 
 
@@ -60,6 +71,11 @@ class NewExpenseInput(ExpenseInput):
 class PaymentStatusInput(InputModel):
     payment_status: PaymentStatus
     version: int = Field(description="The expense version you last read.")
+    # When marking paid: the account it was paid from (omit for the default),
+    # the date (omit for today) and a reference such as a UTR or cheque number.
+    account_id: UUID | None = None
+    payment_date: date | None = None
+    reference: ShortText | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +83,7 @@ class ExpenseView:
     expense: Expense
     vendor: Vendor | None
     lines: list[ExpenseItem] | None = None  # detail views only
+    payment: BankTransaction | None = None  # detail views only: the posted payment
 
 
 @dataclass(frozen=True)
@@ -210,13 +227,22 @@ class ExpenseService:
                 document_id=document_id,
                 source="document" if document_id else "manual",
             )
+            # Checked before anything is written.
+            account = (
+                await account_for(self._ctx, data.payment_account_id, currency)
+                if data.payment_status == PaymentStatus.PAID
+                else None
+            )
             saved = await self._lines.commit(
                 items,
                 lambda: self._ctx.expenses.create(expense, idempotency_key=idempotency_key),
             )
+            payment = None
+            if account:
+                payment = await self._pay(saved, account, saved.expense_date, None)
             if document_id:
                 await mark_linked(self._ctx, document_id, LinkedEntity.EXPENSE, saved.id)
-            return ExpenseView(saved, vendor, items)
+            return ExpenseView(saved, vendor, items, payment)
 
     async def update(
         self, expense_id: UUID, data: ExpenseInput, *, version: int, allow_duplicate: bool = False
@@ -252,11 +278,17 @@ class ExpenseService:
                     "line_set_id": line_set_id,
                 }
             )
+            payments = await linked(self._ctx, expense_id=expense_id)
+            account = None
+            if data.payment_status == PaymentStatus.PAID:
+                keep = payments[-1].account_id if payments else None
+                account = await account_for(self._ctx, data.payment_account_id or keep, currency)
             saved = await self._lines.commit(
                 items, lambda: self._ctx.expenses.update(changed, expected_version=version)
             )
             await self._lines.prune(expense_id, keep=line_set_id)
-            return ExpenseView(saved, vendor, items)
+            payment = await self._settle(saved, payments, account)
+            return ExpenseView(saved, vendor, items, payment)
 
     async def act(self, expense_id: UUID, action: ExpenseAction, *, version: int) -> ExpenseView:
         async with self._ctx.lock(self._org):
@@ -286,13 +318,68 @@ class ExpenseService:
             self._check_version(current, data.version)
             if current.status == ExpenseStatus.CANCELLED:
                 raise InvalidTransition("This expense is cancelled.")
+            payments = await linked(self._ctx, expense_id=expense_id)
+            account = None
+            if data.payment_status == PaymentStatus.PAID:
+                account = await account_for(self._ctx, data.account_id, current.currency)
             saved = await self._ctx.expenses.update(
                 current.model_copy(update={"payment_status": data.payment_status}),
                 expected_version=data.version,
             )
+            await self._settle(
+                saved,
+                payments,
+                account,
+                when=data.payment_date or self._ctx.today(),
+                reference=data.reference,
+            )
             return await self._view(saved)
 
     # --- Internals --------------------------------------------------------------------
+
+    async def _pay(
+        self, expense: Expense, account: BankAccount, when: date, reference: str | None
+    ) -> BankTransaction:
+        return await post(
+            self._ctx,
+            account,
+            TransactionKind.PAYMENT,
+            expense.total,
+            when,
+            expense_id=expense.id,
+            party=expense.vendor_name,
+            reference=reference or expense.reference,
+            description=expense.description or expense.category,
+        )
+
+    async def _settle(
+        self,
+        expense: Expense,
+        payments: list[BankTransaction],
+        account: BankAccount | None,
+        *,
+        when: date | None = None,
+        reference: str | None = None,
+    ) -> BankTransaction | None:
+        """Make the expense's posted payment match it: one payment of its total
+        from `account` when paid, none when unpaid (D-047)."""
+        if expense.payment_status != PaymentStatus.PAID or account is None:
+            for p in payments:
+                await mark_void(self._ctx, p, "Marked as unpaid.")
+            return None
+        current = payments[-1] if payments else None
+        if (
+            current
+            and len(payments) == 1
+            and current.account_id == account.id
+            and current.amount == expense.total
+            and current.currency == expense.currency
+        ):
+            return current  # already right
+        for p in payments:
+            await mark_void(self._ctx, p, "Replaced after the expense changed.")
+        day = when or (current.transaction_date if current else expense.expense_date)
+        return await self._pay(expense, account, day, reference or (current and current.reference))
 
     async def _view(self, expense: Expense) -> ExpenseView:
         vendor = None
@@ -302,7 +389,11 @@ class ExpenseService:
             except Exception:
                 vendor = None
         lines = await self._lines.read(expense.id, expense.line_set_id)
-        return ExpenseView(expense, vendor, lines)
+        known = await readable_transactions(self._ctx) or []
+        payments = [
+            t for t in known if t.expense_id == expense.id and t.status == TransactionStatus.POSTED
+        ]
+        return ExpenseView(expense, vendor, lines, payments[-1] if payments else None)
 
     async def _refuse_duplicates(
         self, data: ExpenseInput, totals: Totals, currency: str, ignore: UUID | None = None

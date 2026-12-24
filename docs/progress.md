@@ -2,7 +2,7 @@
 
 Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per phase:
 
-- **Built:** the code exists and passes the automated tests (325 backend tests on SQLite and Postgres, frontend typecheck, lint and build, CI on every push). The tests use fakes for Google, Claude, Slack, Meta and Xero.
+- **Built:** the code exists and passes the automated tests (366 backend tests on SQLite and Postgres, frontend typecheck, lint and build, CI on every push). The tests use fakes for Google, Claude, Slack, Meta and Xero.
 - **Tried by hand:** someone used it in a browser against the real services. Only this proves the real integrations work.
 
 | # | Phase | Built | Tried by hand |
@@ -18,7 +18,8 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 | 9 | Dashboard and UX | Yes | No |
 | 10 | Xero sync | Yes | No |
 | 11 | Security and reliability | Yes | Restore: yes (by mistake; it kept every copy as designed). Back up now, integrity check, feedback: not yet |
-| 12 | Deployment | Yes: Render free + Supabase, image tested locally | Not deployed yet |
+| 12 | Deployment | Yes: Render free + Supabase, image tested locally | Live on Render (z477) |
+| 13 | Banking part 1: bank and cash accounts (D-047) | Yes | No |
 
 ## Now
 
@@ -41,6 +42,7 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 10. **Xero:** provider-neutral adapter, sync of approved invoices and expenses with idempotency keys (D-033).
 11. **Security and reliability:** organisation guard, body and rate limits, headers, idle sessions, log redaction, spreadsheet backups and restore, daily integrity checks, housekeeping ([security.md](security.md), [operations.md](operations.md), D-034 to D-037).
 12. **Deployment:** one Render free container with the app and the API, Supabase Postgres, in-app feedback and operator commands (D-039, D-041, D-042).
+13. **Banking, part 1:** bank, cash, card and wallet accounts with opening balances; invoice payments and paid expenses land in an account; transfers and other entries; passbook with a running balance; void instead of delete; Copilot payments and balances (D-047). Part 2 (statement import and reconciliation) and part 3 (bank feeds) are next.
 
 ## Open
 
@@ -52,7 +54,8 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 
 **Known gaps**
 - Invoice PDFs: no CGST/SGST/IGST split or HSN/SAC codes; Latin-script text only (no ₹ sign, no Devanagari) until a font is embedded.
-- Payments by instruction ("ABC paid INV-00012"), payment confirmations and credit notes propose nothing yet.
+- Payments by instruction work in the Copilot (D-047); from email, Slack and WhatsApp messages, payment confirmations and credit notes still propose nothing.
+- Banking: no statement import or reconciliation yet (part 2), no live bank feeds (part 3). One currency per account; no cheque clearing dates.
 - Copilot conversations live in the browser tab only. Drafts can't be opened in the full form before saving.
 - Lists return everything (no pagination). Sheets read quota is the expected limit; add a short read cache if it is hit.
 - Xero: payments, credit notes, attachments and contact updates are not synced; edits after sending are not resent. TallyPrime later.

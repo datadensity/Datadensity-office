@@ -323,6 +323,25 @@ app/services/maintenance/drive_events.py    queue_arrange: deduplicated, 20 s se
 
 - Queued after changes by `deps.arrange_drive_after_change` (router dependency), after document, approval, message and backup jobs (`runtime._then_arrange`), and hourly by the maintenance poller.
 
+## Banking, part 1 (D-047)
+
+```text
+app/models/banking.py                  BankAccount, BankTransaction (tabs BankAccounts 120, BankTransactions 121)
+app/finance/banking.py                 pure: balance, passbook (running balance), default account, account matching
+app/services/finance/banking.py        BankingService + helpers for invoices and expenses (post, linked, mark_void)
+app/api/routes/banking.py              /organizations/{id}/banking/...
+frontend/src/app/(app)/banking/        accounts, passbook, new account, new entry (money in / out / transfer)
+frontend/src/components/banking/       account select, transactions table, payment lines
+```
+
+- A transaction is a positive amount with a direction (IN / OUT). Kinds: RECEIPT (invoice payment), PAYMENT (expense paid), TRANSFER_IN / TRANSFER_OUT (two legs sharing a `transfer_id`), DEPOSIT, WITHDRAWAL. Balance = opening balance + in − out over POSTED lines; nothing is stored as a balance.
+- Mistakes are voided, never deleted. Voiding a receipt lowers the invoice's amount paid; voiding an expense payment makes the expense unpaid; voiding one transfer leg voids both.
+- Invoices: `record_payment` posts the receipt first and voids it if the invoice update fails. Expenses: `_settle` keeps the posted payment in step with the payment status and account (void and re-post on change).
+- Banking is optional: with no accounts nothing is posted and payments behave as before. With accounts, a payment without an account goes to the default account.
+- Older spreadsheets gain the two tabs on the first Drive-arrange pass after deploy (`SpreadsheetService.upgrade`, once per process per organisation). Until then read views show no banking data rather than failing.
+- New tab ids must never reuse a retired one (`RETIRED_SHEET_IDS`, guarded by a test).
+- Copilot: intent `record_payment` drafts a payment for an invoice (by number, or the customer's invoice whose balance matches); `bank_account` names the account ("into HDFC", "paid by cash"); topic `bank_balances` answers "what's our bank balance?".
+
 ## Errors
 
 All error responses share one envelope:
