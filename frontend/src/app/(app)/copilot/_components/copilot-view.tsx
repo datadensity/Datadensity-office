@@ -6,8 +6,12 @@ import { useOrganization } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 import { copilotApi, MAX_MESSAGE, type CopilotReply, type Turn } from "@/lib/api/copilot";
+import { useSpeechInput, type SpeechLanguage } from "@/lib/use-speech-input";
 import { DraftCard } from "@/components/copilot/draft-card";
 import { ResultView } from "./result-view";
+import { VoiceControls } from "./voice-controls";
+
+const VOICE_LANGUAGE_KEY = "ledgerpilot.voice-language";
 
 const EXAMPLES = [
   "Create an invoice for ABC Technologies for ₹25,000 for software development services, due in 15 days.",
@@ -41,6 +45,15 @@ export function CopilotView() {
   const [pending, setPending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [language, setLanguage] = useState<SpeechLanguage>("en-IN");
+  useEffect(() => {
+    if (localStorage.getItem(VOICE_LANGUAGE_KEY) === "hi-IN") setLanguage("hi-IN");
+  }, []);
+  const chooseLanguage = (next: SpeechLanguage) => {
+    setLanguage(next);
+    localStorage.setItem(VOICE_LANGUAGE_KEY, next);
+  };
+  const voice = useSpeechInput({ value: message, onChange: setMessage, language });
 
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -49,6 +62,7 @@ export function CopilotView() {
   async function send(text: string) {
     const trimmed = text.trim();
     if (!trimmed || pending) return;
+    voice.cancel();
     const history = historyOf(entries);
     setEntries((list) => [...list, { id: crypto.randomUUID(), role: "user", text: trimmed }]);
     setMessage("");
@@ -136,12 +150,31 @@ export function CopilotView() {
           maxLength={MAX_MESSAGE}
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Describe a transaction or ask about your books"
+          placeholder={
+            voice.listening
+              ? "Listening… speak, then press Stop and check the text"
+              : "Describe a transaction or ask about your books"
+          }
           rows={3}
           disabled={pending}
+          readOnly={voice.listening}
         />
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-[12px] text-faint">Enter to send · Shift+Enter for a new line</span>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            {voice.supported && (
+              <VoiceControls
+                listening={voice.listening}
+                language={language}
+                onLanguage={chooseLanguage}
+                onStart={voice.start}
+                onStop={voice.stop}
+                disabled={pending}
+              />
+            )}
+            <span className="text-[12px] text-faint">
+              Enter to send · Shift+Enter for a new line
+            </span>
+          </div>
           <div className="flex items-center gap-3">
             {entries.length > 0 && (
               <Button variant="ghost" onClick={() => setEntries([])} disabled={pending}>
@@ -153,6 +186,11 @@ export function CopilotView() {
             </Button>
           </div>
         </div>
+        {voice.error && (
+          <p role="alert" className="text-[12px] text-negative">
+            {voice.error}
+          </p>
+        )}
       </form>
       <div ref={end} />
     </div>

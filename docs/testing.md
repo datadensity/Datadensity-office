@@ -117,6 +117,7 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] "Create an invoice for <customer> for 5,000 plus 18% GST due in 15 days" → a draft card with the right totals → Confirm → the invoice exists.
 - [ ] "Record 450 for an Uber ride today, paid" → expense draft.
 - [ ] "What is overdue?" and "How much do we owe vendors?" → answers that match the records.
+- [ ] In Chrome or Edge: **Speak** → allow the microphone → say a request → words appear in the box → **Stop** → edit if needed → Enter. Try **हिं** too. In Firefox the button is not shown.
 
 **5. Approvals and team**
 - [ ] Settings → Approvals: turn self-approval off.

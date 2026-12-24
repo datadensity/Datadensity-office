@@ -363,3 +363,18 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
   - A person can still unhide anything from the sheet's menus.
   - New rows are no longer written with Google's `values:append`. With hidden columns it guessed the table started at column B and shifted every new invoice one column right, so the app could not read it. The repository now writes each new row to an exact range below the last used row, from column A, and grows the tab when it is full. A fixed range is idempotent, so a lost response is simply retried.
 
+### D-046 · Copilot voice input uses the browser's speech recognition — 2026-12-24
+
+- **Context:** The owner's boss wants to speak requests to the copilot. The owner asked that no LLM be used to turn speech into text.
+- **Decision:**
+  - A **Speak** button next to the copilot's message box uses the browser's Web Speech API (`frontend/src/lib/use-speech-input.ts`). Words appear in the box as they are recognised and are added after anything already typed.
+  - Nothing is sent automatically: the person stops, reads the text, fixes it if needed and presses Enter.
+  - Languages: English (India) and Hindi, switched with EN / हिं next to the button. The choice is remembered in the browser.
+  - The button is hidden where the browser has no speech recognition (Firefox).
+  - `Permissions-Policy` allows the microphone for the site itself only (`microphone=(self)`).
+- **Why:** No server code, no API key, no cost, and no audio passes through LedgerPilot.
+- **Alternatives:** A speech model on our server (Whisper or a hosted API): costs money or server capacity and handles audio we would rather not hold. A model in the browser (e.g. Whisper on WebAssembly): a large download for each user.
+- **Consequences:**
+  - Chrome and Edge send the audio to Google's or Microsoft's speech service to recognise it, and need an internet connection. Safari recognises on the device. This is the browser's doing, not a call by LedgerPilot.
+  - Recognition quality depends on the browser and the microphone. Amounts are best said as numbers ("twenty-five thousand rupees") and checked before sending.
+  - The microphone works only over HTTPS or on localhost (production is HTTPS).
