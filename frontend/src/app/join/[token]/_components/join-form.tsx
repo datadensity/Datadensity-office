@@ -68,7 +68,7 @@ function Form({
   reload: () => Promise<void>;
   onDone: (d: { employee_code: string; email: string }) => void;
 }) {
-  const [values, setValues] = useState<Record<Text, string>>(EMPTY);
+  const [values, setValues] = useState<Record<Text, string>>({ ...EMPTY, email: info.email ?? "" });
   const [sameAddress, setSameAddress] = useState(true);
   const [files, setFiles] = useState<OnboardingFiles>({});
   const [fileErrors, setFileErrors] = useState<Partial<Record<FileKind, string>>>({});

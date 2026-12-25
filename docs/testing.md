@@ -47,7 +47,7 @@ npx tsc --noEmit && npm run lint && npm run build
 | Accounting synchronisation | `test_accounting.py` |
 | Overview | `test_overview_api.py` |
 | Bank and cash accounts, payments into accounts, transfers, voids, sheet upgrade | `test_banking.py` |
-| Employees: Aadhaar/PAN/PIN rules, E-ID card, onboarding link to welcome email, expired and replaced links, changed policies, members kept out | `test_employees.py` |
+| Employees: Aadhaar/PAN/PIN rules, E-ID card, onboarding link emailed (or the reason it wasn't) to welcome email, expired and replaced links, changed policies, members kept out | `test_employees.py` |
 | Employee portal and reimbursements: code + PIN sign-in, scoped cookie, lockout and reset link, PIN change signs out other devices, claim → approve → expense → pay with bank balance and emails, reject, withdraw, privacy between employees, members kept out | `test_reimbursements.py` |
 | Salary and offboarding: salary required and shown in the portal, exit rules, leaving then relieved on the day (EXITED, letter emailed, sheet), a moved or cancelled exit's old job does nothing, read-only portal, access ending after 90 days, relieving letter wording | `test_offboarding.py` |
 | Salary and TDS: the year's tax at the worked examples (rebate edge, marginal relief, surcharge relief), pro-rating and components, monthly TDS spreading and catch-up, a run month by month (draft rules, held / not held with a reason, unpaid leave and additions, approve books net pay and TDS, pay and payslip emails, challan, register, sheet, portal payslips), opening figures | `test_payroll.py` |
@@ -125,14 +125,16 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 **2b. People (HR onboarding)**
 - [ ] Integrations → Gmail: reconnect once and allow sending (the new `gmail.send` permission).
 - [ ] Settings → HR: the starting template shows with a note to have it reviewed; set the signatory → Saved.
-- [ ] People → Add employee: name and role → a link with Copy and an expiry 24 hours ahead. A member does not see People.
+- [ ] People → Add employee: name, role, personal email and salary → "Emailed to <address>", a link with Copy and an expiry 24 hours ahead. A member does not see People.
+- [ ] That inbox has "Your onboarding at <company>" with a **Fill in my details** button; the form opens with the email already filled in (D-053).
+- [ ] Disconnect Gmail, add another employee → "The email wasn't sent: Connect Gmail…" and the link still shows to copy. Reconnect Gmail.
 - [ ] Open the link in a private window (or on a phone): the company name, role, and the policies. Accept is greyed until you scroll to the end.
 - [ ] Submit with a wrong Aadhaar (e.g. 1234 5678 9012) → marked under the field. Fix it, add photo, PAN and Aadhaar front → Welcome aboard with the employee code.
 - [ ] Open the link again → "This link can't be used".
 - [ ] Within a minute the personal email has the welcome email with the joining letter PDF (policies as Annexure A) and the E-ID card PNG.
 - [ ] The employee page: details, documents (images and PDFs show), the E-ID card, Welcome email "Sent". Edit the role → the card shows the new role.
 - [ ] Drive: HR / <code> <name> holds the uploads, the card and the letter. The Employees tab shows the row; AuditLog shows "(private)" for personal fields.
-- [ ] Add another employee, wait for the link to expire (or press New link) → the old link stops working.
+- [ ] Add another employee, wait for the link to expire (or press Email a new link) → a new email arrives; the old link stops working.
 
 **2c. Employee portal and reimbursements**
 - [ ] The sidebar shows Finance and HR groups. Collapse one, reload → it stays collapsed. Open a page inside it → it opens.

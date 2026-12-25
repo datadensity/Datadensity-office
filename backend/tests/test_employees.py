@@ -168,6 +168,7 @@ def test_onboarding_from_link_to_welcome_email(client, google, google_apis, org,
             "department": "Finance",
             "joining_date": "2027-01-04",
             "monthly_gross": "45000",
+            "email": "ravi@example.org",
         },
         headers={"Idempotency-Key": "emp-1"},
     )
@@ -177,6 +178,14 @@ def test_onboarding_from_link_to_welcome_email(client, google, google_apis, org,
     assert employee["name"] == "Ravi Kumar"
     assert link["url"].startswith("http://localhost:3000/join/")
     token = token_of(link["url"])
+
+    # The link goes to the employee by email, from the connected Gmail (D-053).
+    assert (link["emailed_to"], link["email_error"]) == ("ravi@example.org", None)
+    (invite,) = google_apis.gmail_sent
+    invite_msg = email.message_from_bytes(invite, policy=policy.default)
+    assert invite_msg["To"] == "Ravi Kumar <ravi@example.org>"
+    assert invite_msg["Subject"].startswith("Your onboarding at Acme Labs")
+    assert link["url"] in invite_msg.get_body(("plain",)).get_content()
 
     # The new employee opens the link: no sign-in, the policies to accept.
     client.cookies.clear()
@@ -189,6 +198,7 @@ def test_onboarding_from_link_to_welcome_email(client, google, google_apis, org,
         "Accountant",
     )
     assert "Code of conduct" in info["policies"]
+    assert info["email"] == "ravi@example.org"  # the form starts with it
 
     # Mistakes come back field by field, and don't use up the link.
     bad = client.post(
@@ -239,7 +249,7 @@ def test_onboarding_from_link_to_welcome_email(client, google, google_apis, org,
 
     # The welcome job: E-ID card + joining letter, filed and emailed.
     jobs()
-    (sent,) = google_apis.gmail_sent
+    invite_again, sent = google_apis.gmail_sent
     msg = email.message_from_bytes(sent, policy=policy.default)
     assert msg["To"] == "Ravi Kumar <ravi@example.org>"
     assert msg["Subject"] == "Welcome to Acme Labs, Ravi"
@@ -309,9 +319,17 @@ def test_without_send_permission_the_welcome_waits_for_a_resend(
     db(read_only)
     made = client.post(
         f"{base}/employees",
-        json={"name": "Asha Rao", "designation": "Designer", "monthly_gross": "30000"},
+        json={
+            "name": "Asha Rao",
+            "designation": "Designer",
+            "monthly_gross": "30000",
+            "email": "asha@example.org",
+        },
     )
     eid, token = made.json()["employee"]["id"], token_of(made.json()["link"]["url"])
+    # No sending allowed: the link is still made, with the reason it wasn't emailed.
+    assert made.json()["link"]["emailed_to"] is None
+    assert made.json()["link"]["email_error"].startswith("Reconnect Gmail")
     client.cookies.clear()
     version = client.get(f"{API}/join/{token}").json()["policies_version"]
     ok = client.post(f"{API}/join/{token}", data={"data": json.dumps(form(version))}, files=files())
@@ -335,12 +353,21 @@ def test_without_send_permission_the_welcome_waits_for_a_resend(
 def test_links_expire_are_replaced_and_cant_be_guessed(client, google, org, base, db):
     made = client.post(
         f"{base}/employees",
-        json={"name": "Kiran", "designation": "Driver", "monthly_gross": "30000"},
+        json={
+            "name": "Kiran",
+            "designation": "Driver",
+            "monthly_gross": "30000",
+            "email": "kiran@example.org",
+        },
     )
     eid, first = made.json()["employee"]["id"], token_of(made.json()["link"]["url"])
 
     # A new link replaces the old one.
-    second = token_of(client.post(f"{base}/employees/{eid}/link").json()["url"])
+    renewed = client.post(f"{base}/employees/{eid}/link").json()
+    second = token_of(renewed["url"])
+    # No Gmail connected: the new link is shown to copy, with what to do (D-053).
+    assert renewed["emailed_to"] is None and renewed["email_error"].startswith("Connect Gmail")
+    assert renewed["email_error"].endswith("send emails.")
     client.cookies.clear()
     assert client.get(f"{API}/join/{first}").status_code == 404
     assert client.get(f"{API}/join/{second}").status_code == 200
@@ -370,7 +397,12 @@ def test_links_expire_are_replaced_and_cant_be_guessed(client, google, org, base
 def test_changed_policies_must_be_read_again(client, google, org, base):
     made = client.post(
         f"{base}/employees",
-        json={"name": "Meera", "designation": "Analyst", "monthly_gross": "30000"},
+        json={
+            "name": "Meera",
+            "designation": "Analyst",
+            "monthly_gross": "30000",
+            "email": "meera@example.org",
+        },
     )
     token = token_of(made.json()["link"]["url"])
     old = client.get(f"{base}/hr/settings").json()["policies_version"]
@@ -398,7 +430,13 @@ def test_changed_policies_must_be_read_again(client, google, org, base):
 
 def test_members_cant_see_employees(client, google, org, base):
     client.post(
-        f"{base}/employees", json={"name": "Raj", "designation": "Sales", "monthly_gross": "30000"}
+        f"{base}/employees",
+        json={
+            "name": "Raj",
+            "designation": "Sales",
+            "monthly_gross": "30000",
+            "email": "raj@example.org",
+        },
     )
     assert client.post(f"{base}/invitations", json={"email": "bob@example.com"}).status_code == 201
     sign_in(client, google, sub="sub-bob", email="bob@example.com")
@@ -408,7 +446,13 @@ def test_members_cant_see_employees(client, google, org, base):
     assert len(client.get(f"{base}/employees").json()) == 1
     # Codes are per organisation and never reused.
     second = client.post(
-        f"{base}/employees", json={"name": "Sam", "designation": "Sales", "monthly_gross": "30000"}
+        f"{base}/employees",
+        json={
+            "name": "Sam",
+            "designation": "Sales",
+            "monthly_gross": "30000",
+            "email": "sam@example.org",
+        },
     )
     assert second.json()["employee"]["employee_code"] == "ACM-0002"
 

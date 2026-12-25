@@ -1,10 +1,11 @@
 """Employees, for owners and admins (D-048), with exits (D-050).
 
 GET   /organizations/{id}/employees
-POST  /organizations/{id}/employees                       Idempotency-Key → employee + link
+POST  /organizations/{id}/employees                       Idempotency-Key → employee + link,
+                                                          the link emailed to them (D-053)
 GET   /organizations/{id}/employees/{eid}
 PUT   /organizations/{id}/employees/{eid}
-POST  /organizations/{id}/employees/{eid}/link            a new 24-hour onboarding link
+POST  /organizations/{id}/employees/{eid}/link            a new 24-hour onboarding link, emailed
 POST  /organizations/{id}/employees/{eid}/welcome         send the welcome email again
 GET   /organizations/{id}/employees/{eid}/files/{kind}    photo | aadhaar_front | aadhaar_back | pan
 GET   /organizations/{id}/employees/{eid}/id-card         PNG
@@ -82,6 +83,7 @@ async def get_employees(
         state.job_queue,
         frontend_url=state.settings.frontend_url,
         user_id=user.id,
+        api=state.google_workspace.api,
     )
 
 

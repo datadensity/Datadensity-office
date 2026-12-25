@@ -24,7 +24,8 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 | 15 | HR part 2: employee portal and reimbursements (D-049) | Yes | Yes: a claim approved and paid, both emails received (2026-12-25) |
 | 16 | HR part 3: salary and offboarding (D-050) | Yes | Yes: an employee offboarded and the relieving letter received (2026-12-25) |
 | 17 | HR part 4: salary and TDS (D-051) | Yes | Yes: a payroll month paid and the payslip email received (2026-12-25) |
-| 18 | Renamed to Datadensity office; help book in the repo (D-052) | Yes | No |
+| 18 | Renamed to Datadensity office; help book in the repo (D-052) | Yes | Live on Render (4i7m) |
+| 19 | Onboarding link emailed to the new employee (D-053) | Yes | No |
 
 ## Now
 
@@ -53,6 +54,7 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 16. **HR, part 3:** the monthly gross salary set when adding an employee (Annexure B of the joining letter, shown in the portal); offboarding with reason and last working day, Leaving until that day, then Left with a relieving letter filed in Drive and emailed; the portal read-only for 90 days after (D-050).
 17. **HR, part 4:** monthly payroll under the new tax regime: pro-rating, unpaid leave, one-off additions, Basic/HRA/Special split, monthly TDS that spreads the year and catches up, held / not held with a reason on every payslip, approval booking net pay and TDS, payment with payslips emailed and filed, the TDS challan, the TDS register, opening figures, payslips in the portal (D-051).
 18. **Rename and help book:** everything people see says Datadensity office; machine identifiers keep `ledgerpilot`. The help book is built from `docs/help-book/build.py`, with the deployment's address (`--url`) and a first-time setup section for the owner (D-052).
+19. **Onboarding link by email:** adding an employee needs their personal email; the link is emailed from the connected Gmail at once (and again with "Email a new link"), the form starts with that email, and a failure shows the reason with the link to copy (D-053).
 
 ## Open
 

@@ -1,12 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import type { OnboardingLink } from "@/lib/api/hr";
 import { formatDateTime } from "@/lib/locale";
 
-/** A fresh onboarding or PIN reset link, to copy and send by hand. Shown only once. */
+/** A fresh onboarding or PIN reset link. An onboarding link is also emailed to the
+ * employee (D-053); the card says whether that worked. Shown only once. */
 export function LinkCard({
   link,
   name,
@@ -34,6 +36,17 @@ export function LinkCard({
   return (
     <div className="flex flex-col gap-4 border border-accent/60 bg-ink p-5">
       <span className="text-[11px] uppercase tracking-[0.18em] text-accent">{title}</span>
+      {link.emailed_to && (
+        <Alert tone="positive">
+          Emailed to {link.emailed_to}. You can also copy the link below and send it yourself.
+        </Alert>
+      )}
+      {link.email_error && (
+        <Alert tone="negative">
+          The email wasn&rsquo;t sent: {link.email_error} Copy the link below and send it to{" "}
+          {name} yourself.
+        </Alert>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input
           ref={input}
@@ -48,7 +61,8 @@ export function LinkCard({
         </Button>
       </div>
       <p className="text-[13px] leading-relaxed text-muted">
-        Send it to {name} yourself, on WhatsApp or by email. It works once and expires on{" "}
+        {link.emailed_to ? "" : `Send it to ${name} yourself, on WhatsApp or by email. `}It works
+        once and expires on{" "}
         <span className="text-fg">{formatDateTime(link.expires_at)}</span>. It is shown only now;
         if it gets lost, make a new one from the employee&rsquo;s page.
       </p>

@@ -769,14 +769,14 @@ s += box(
 s += section(
     10,
     "People: welcoming a new employee",
-    "Add someone by name and role, send them a link, and Datadensity office does the paperwork: "
+    "Add someone by name, role and email; the app emails them a link and does the paperwork: "
     "their details, documents, a joining letter and an ID card. Only owners and admins see People.",
 )
 s.append(P("Before the first time (once)", h2))
 s += steps(
     [
         "<b>Integrations → Gmail:</b> connect (or reconnect) the company mailbox and allow Datadensity office to <b>send</b> email. "
-        "The welcome email goes out from this address.",
+        "The onboarding link and the welcome email go out from this address.",
         "<b>Settings → HR:</b> read the <b>Terms and policies</b>. It is a starting template for Indian companies: "
         "have your lawyer or CA review it and change what doesn't fit your company, then press <b>Save</b>.",
         "In the same panel, fill in who signs the joining letter and their title, e.g. <b>Director</b>.",
@@ -786,11 +786,12 @@ s.append(P("Adding an employee", h2))
 s += steps(
     [
         "Open <b>People</b> and press <b>Add employee</b>.",
-        "Enter the <b>full name</b> (as on their PAN card), the <b>role</b>, e.g. Accountant, and the <b>monthly gross salary</b> "
-        "(before deductions). Department and joining date are optional.",
-        "Press <b>Create onboarding link</b>, then <b>Copy link</b>.",
-        "Send the link to the new employee yourself, on WhatsApp or by email. "
-        "It works <b>once</b> and only for <b>24 hours</b>, and it is shown only at this moment.",
+        "Enter the <b>full name</b> (as on their PAN card), the <b>role</b>, e.g. Accountant, their <b>personal email</b> "
+        "and the <b>monthly gross salary</b> (before deductions). Department and joining date are optional.",
+        "Press <b>Add and email the link</b>. The screen says <b>Emailed to</b> their address. "
+        "The link works <b>once</b> and only for <b>24 hours</b>.",
+        "If the screen says the email wasn't sent (for example, Gmail isn't connected), press <b>Copy link</b> "
+        "and send it yourself on WhatsApp. The link is shown only at this moment.",
     ]
 )
 s.append(P("What the employee does", h2))
@@ -824,7 +825,7 @@ s += table(
         ["Send the welcome email again", "People → open the employee → <b>Resend</b>"],
         [
             "The link expired or got lost",
-            "People → open the employee → <b>New link</b>. The old link stops working.",
+            "People → open the employee → <b>Email a new link</b>. It goes to their email again; the old link stops working.",
         ],
     ],
     [0.36, 0.64],

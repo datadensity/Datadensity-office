@@ -4,8 +4,10 @@ any of it."""
 
 import logging
 import uuid
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -20,8 +22,14 @@ from app.core.errors import (
 from app.db.base import utc_now
 from app.db.models import EmployeeAccess, Organization, User
 from app.documents.files import sniff_mime_type
-from app.hr import exits, id_card, joining_letter, relieving_letter, rules
+from app.hr import exits, id_card, invite_email, joining_letter, relieving_letter, rules
 from app.hr.profile import HrProfile, hr_profile, policies_version
+from app.integrations.google_api import (
+    GoogleApi,
+    GoogleApiError,
+    GoogleReauthRequired,
+    GoogleTransientError,
+)
 from app.jobs.queue import JobQueue
 from app.models.employees import Employee, EmployeeStatus, ExitReason, WelcomeStatus
 from app.services.finance.context import FinanceContext
@@ -36,6 +44,7 @@ from app.services.hr.documents import (
 )
 from app.services.hr.files import FIELD, EmployeeFiles, FileKind
 from app.services.hr.inputs import EmployeeCreate, EmployeeUpdate, ExitInput
+from app.services.hr.mail import NO_SEND, CantSend, gmail_sender
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +71,8 @@ class EmployeeView:
 class NewLink:
     url: str
     expires_at: datetime
+    emailed_to: str | None = None  # the onboarding link went to this address (D-053)
+    email_error: str | None = None  # why it didn't; the link is still there to copy
 
 
 @dataclass(frozen=True)
@@ -113,7 +124,9 @@ class EmployeeService:
         *,
         frontend_url: str,
         user_id: uuid.UUID | None,
+        api: Callable[[uuid.UUID], GoogleApi] | None = None,
     ) -> None:
+        self._api = api
         self._ctx = ctx
         self._db = db
         self._org = org
@@ -148,36 +161,46 @@ class EmployeeService:
             ):
                 # The first response (with the link) was lost: a fresh link replaces it.
                 link = await self._issue_link(done)
-                return self._view(done, await self._access(done.id)), link
-            prefix = await self._prefix()
-            codes = [e.employee_code for e in await self._ctx.employees.list(self._org.id)]
-            codes += list(
-                await self._db.scalars(
-                    select(EmployeeAccess.employee_code).where(
-                        EmployeeAccess.organization_id == self._org.id
-                    )
+                view = self._view(done, await self._access(done.id))
+            else:
+                view, link = await self._add(data, idempotency_key)
+        # Outside the lock: sending takes a moment and must not hold up other writes.
+        return view, await self._email_link(view.employee, link)
+
+    async def _add(
+        self, data: EmployeeCreate, idempotency_key: str | None
+    ) -> tuple[EmployeeView, NewLink]:
+        """Adds the employee (under the lock) and makes the first link."""
+        prefix = await self._prefix()
+        codes = [e.employee_code for e in await self._ctx.employees.list(self._org.id)]
+        codes += list(
+            await self._db.scalars(
+                select(EmployeeAccess.employee_code).where(
+                    EmployeeAccess.organization_id == self._org.id
                 )
             )
-            employee = Employee(
-                organization_id=self._org.id,
-                employee_code=rules.employee_code(prefix, codes),
-                name=data.name,
-                designation=data.designation,
-                department=data.department,
-                joining_date=data.joining_date,
-                monthly_gross=data.monthly_gross,
-                source="manual",
-            )
-            # The sheet row first, then the link (database). Database writes held
-            # open across the sheet write would block its idempotency key on SQLite.
-            # If the link isn't saved, "New link" on the employee page makes one.
-            saved = await self._ctx.employees.create(employee, idempotency_key=idempotency_key)
-            link = await self._issue_link(saved)
-            logger.info(
-                "employee added",
-                extra={"organization_id": str(self._org.id), "employee_id": str(saved.id)},
-            )
-            return self._view(saved, await self._access(saved.id)), link
+        )
+        employee = Employee(
+            organization_id=self._org.id,
+            employee_code=rules.employee_code(prefix, codes),
+            name=data.name,
+            designation=data.designation,
+            department=data.department,
+            joining_date=data.joining_date,
+            monthly_gross=data.monthly_gross,
+            email=data.email,
+            source="manual",
+        )
+        # The sheet row first, then the link (database). Database writes held
+        # open across the sheet write would block its idempotency key on SQLite.
+        # If the link isn't saved, "New link" on the employee page makes one.
+        saved = await self._ctx.employees.create(employee, idempotency_key=idempotency_key)
+        link = await self._issue_link(saved)
+        logger.info(
+            "employee added",
+            extra={"organization_id": str(self._org.id), "employee_id": str(saved.id)},
+        )
+        return self._view(saved, await self._access(saved.id)), link
 
     async def update(
         self, employee_id: uuid.UUID, data: EmployeeUpdate, *, version: int
@@ -207,7 +230,7 @@ class EmployeeService:
         employee = await self._ctx.employees.get(self._org.id, employee_id)
         if employee.status != EmployeeStatus.INVITED:
             raise DomainValidationError("This employee has already completed onboarding.")
-        return await self._issue_link(employee)
+        return await self._email_link(employee, await self._issue_link(employee))
 
     async def pin_reset_link(self, employee_id: uuid.UUID) -> NewLink:
         """A 24-hour link where the employee sets a new portal PIN (D-049). It also
@@ -462,6 +485,48 @@ class EmployeeService:
         await self._db.flush()
         return NewLink(url=join_url(self._frontend, token), expires_at=expires)
 
+    async def _email_link(self, employee: Employee, link: NewLink) -> NewLink:
+        """Emails the onboarding link to the employee's address from the connected
+        Gmail (D-053). A failure never loses the link: it is returned to copy and
+        send by hand, with the reason."""
+        if not employee.email or self._api is None:
+            return link
+        # The link must exist before anyone can open it from their inbox.
+        await self._db.commit()
+        try:
+            gmail, sender = await gmail_sender(self._db, self._org.id, self._api)
+            sign = signatory(
+                hr_profile(self._org.hr_profile), await self._owner_name(), legal_name(self._org)
+            )
+            local = link.expires_at.astimezone(ZoneInfo(self._org.timezone))
+            message = invite_email.build(
+                invite_email.Invite(
+                    organization=legal_name(self._org),
+                    sender_email=sender,
+                    employee_name=employee.name,
+                    employee_email=employee.email,
+                    designation=employee.designation,
+                    url=link.url,
+                    expires=invite_email.expires_text(local),
+                    signatory_name=sign.name,
+                    signatory_title=sign.title,
+                )
+            )
+            await gmail.send(message.as_bytes())
+        except CantSend as exc:
+            return replace(link, email_error=_no_resend(str(exc)))
+        except GoogleReauthRequired:
+            return replace(link, email_error=_no_resend(NO_SEND))
+        except GoogleTransientError:
+            return replace(link, email_error="Google didn't respond.")
+        except GoogleApiError as exc:
+            return replace(link, email_error=f"Gmail refused the email: {exc.message}")
+        logger.info(
+            "onboarding link emailed",
+            extra={"organization_id": str(self._org.id), "employee_id": str(employee.id)},
+        )
+        return replace(link, emailed_to=employee.email)
+
     async def _owner_name(self) -> str | None:
         owner = await self._db.get(User, self._org.owner_user_id)
         return owner.name if owner else None
@@ -502,3 +567,9 @@ async def hr_settings(db: AsyncSession, org: Organization) -> HrSettings:
         signatory_name=sign.name,
         signatory_title=sign.title,
     )
+
+
+def _no_resend(message: str) -> str:
+    """The mail messages end with "then press Resend", which fits the welcome
+    email; here the link is on screen to copy instead."""
+    return message.removesuffix(", then press Resend.").removesuffix(" then press Resend.") + "."

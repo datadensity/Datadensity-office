@@ -121,6 +121,7 @@ class EmployeeCreate(InputModel):
     department: OptShort = None
     joining_date: date | None = None
     monthly_gross: Salary  # D-050
+    email: Email  # where the onboarding link is emailed (D-053)
 
 
 class _Bank(InputModel):

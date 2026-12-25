@@ -101,6 +101,10 @@ export interface Employee {
 export interface OnboardingLink {
   url: string;
   expires_at: string;
+  /** The link was emailed to this address (D-053). */
+  emailed_to?: string | null;
+  /** Why it wasn't emailed; the link is still there to copy. */
+  email_error?: string | null;
 }
 
 export interface EmployeeCreateInput {
@@ -109,6 +113,8 @@ export interface EmployeeCreateInput {
   department?: string;
   joining_date?: string;
   monthly_gross?: string;
+  /** Where the onboarding link is emailed (required when adding, D-053). */
+  email?: string;
 }
 
 export interface ExitInput {
@@ -218,6 +224,7 @@ export interface OnboardingInfo {
   expires_at: string;
   policies: string;
   policies_version: string;
+  email: string | null;
 }
 
 export interface OnboardingInput {

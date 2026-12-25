@@ -348,6 +348,7 @@ frontend/src/components/banking/       account select, transactions table, payme
 app/models/employees.py                Employee (tab Employees 122); PRIVATE_FIELDS are masked in the audit log
 app/hr/                                pure: rules (Aadhaar Verhoeff, PAN, mobile, PIN, codes), pins (scrypt),
                                        id_card (Pillow PNG), joining_letter (reportlab PDF), welcome_email,
+                                       invite_email (the onboarding link, D-053),
                                        profile (policies, signatory), assets/ (Roboto, default policies)
 app/services/hr/                       employees (manager actions), onboarding (the public form), welcome (job),
                                        files (Drive HR/<code> <name>/), access (link tokens), documents

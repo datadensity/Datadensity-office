@@ -59,6 +59,7 @@ class OnboardingInfo:
     expires_at: datetime
     policies: str
     policies_version: str
+    email: str | None = None  # entered by the manager; the form starts with it (D-053)
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,7 @@ class OnboardingService:
                     expires_at=expires_at,
                     policies=settings.policies,
                     policies_version=settings.policies_version,
+                    email=employee.email,
                 )
         except HrUnavailable:
             raise InvalidLink(INVALID_LINK) from None

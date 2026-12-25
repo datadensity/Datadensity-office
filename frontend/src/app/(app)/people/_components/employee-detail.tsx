@@ -102,7 +102,9 @@ export function EmployeeDetail({ id }: { id: string }) {
                 ) : (
                   !link && (
                     <p className="text-[13px] leading-relaxed text-muted">
-                      The onboarding link has expired. Make a new one and send it again.
+                      {e.email
+                        ? "The onboarding link has expired. Make a new one: it is emailed to them again."
+                        : "The onboarding link has expired. Make a new one and send it again."}
                     </p>
                   )
                 )}
@@ -114,7 +116,7 @@ export function EmployeeDetail({ id }: { id: string }) {
                       void run(async () => setLink(await hrApi.newLink(org.id, e.id)))
                     }
                   >
-                    New link
+                    {e.email ? "Email a new link" : "New link"}
                   </Button>
                 </div>
               </div>

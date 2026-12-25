@@ -130,7 +130,7 @@ def test_salary_is_set_by_the_manager_and_shown_to_the_employee(client, google, 
     assert missing.status_code == 422
     silly = client.post(
         f"{base}/employees",
-        json={"name": "Asha", "designation": "Designer", "monthly_gross": "-5"},
+        json={"name": "Asha", "designation": "Designer", "monthly_gross": "-5", "email": "a@b.co"},
     )
     assert silly.status_code == 422
 

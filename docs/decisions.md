@@ -476,3 +476,15 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Why:** A rename touches only what people read; identifiers nobody sees are cheaper to keep than to migrate. The book was built from a script outside the repo, so the organisation could not rebuild it for its own address.
 - **Alternatives:** Renaming every identifier too (no benefit, risk of missed lookups). Keeping the book script outside the repo (nobody else could update it).
 - **Consequences:** A spreadsheet or Drive folder made before the rename keeps its old name (the app finds files by property, not name). The Google OAuth consent screen, Slack app and WhatsApp display names are set in those consoles: name them "Datadensity office" when creating them ([setup.md](setup.md)).
+
+### D-053 · The onboarding link is emailed to the new employee — 2026-12-25
+- **Context:** Managers had to copy the onboarding link and send it themselves. The owner wants to enter the new employee's email and have the app send it.
+- **Decision:**
+  - **Add employee** asks for the **personal email** (required). It is saved on the employee, and the onboarding form starts with it (the employee can correct it).
+  - The link is emailed **within the request**, from the organisation's connected Gmail, right after it is made: "Your onboarding at <company>", a **Fill in my details** button, the plain address, what to keep ready, and the expiry in the organisation's time zone. **Email a new link** on the employee page does the same with a fresh link.
+  - The response says `emailed_to`, or `email_error` with the reason (Gmail not connected, sending not allowed, Google not responding, Gmail refused). The link is always shown once to copy, so a failed email never blocks onboarding.
+  - The database is committed before sending, so the link works the moment the email lands. Sending happens outside the organisation's write lock.
+- **Why in the request, not a job:** only a hash of the link's token is stored. A job would have to make a new link, which would silently kill the one on screen; sending at once also lets the manager see the result immediately.
+- **Alternatives:** A background job with the token in its payload (keeps a live secret in the jobs table). Email optional (the owner wants it entered every time).
+- **Consequences:** Adding an employee takes a second longer with Gmail connected. Employees added before this have no email until someone edits it in; their "New link" works as before (copy and send).
+

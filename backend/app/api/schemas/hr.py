@@ -93,10 +93,17 @@ class EmployeeOut(BaseModel):
 class LinkOut(BaseModel):
     url: str
     expires_at: datetime
+    emailed_to: str | None = None  # D-053
+    email_error: str | None = None
 
     @classmethod
     def of(cls, link: NewLink) -> "LinkOut":
-        return cls(url=link.url, expires_at=link.expires_at)
+        return cls(
+            url=link.url,
+            expires_at=link.expires_at,
+            emailed_to=link.emailed_to,
+            email_error=link.email_error,
+        )
 
 
 class EmployeeCreatedOut(BaseModel):
@@ -137,6 +144,7 @@ class OnboardingInfoOut(BaseModel):
     expires_at: datetime
     policies: str
     policies_version: str
+    email: str | None
 
     @classmethod
     def of(cls, i: OnboardingInfo) -> "OnboardingInfoOut":

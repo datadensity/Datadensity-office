@@ -20,6 +20,7 @@ export function NewEmployee() {
   const [department, setDepartment] = useState("");
   const [joining, setJoining] = useState("");
   const [salary, setSalary] = useState("");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const [key] = useState(() => crypto.randomUUID());
@@ -42,6 +43,7 @@ export function NewEmployee() {
             department: department.trim() || undefined,
             joining_date: joining || undefined,
             monthly_gross: salary.trim(),
+            email: email.trim(),
           },
           key,
         ),
@@ -79,7 +81,7 @@ export function NewEmployee() {
       <BackLink href="/people">People</BackLink>
       <PageHeader
         title="Add employee"
-        description="The name, role and salary. The employee fills in everything else through a one-time link: personal and contact details, Aadhaar and PAN, a photo, and their acceptance of the company policies."
+        description="The name, role, salary and personal email. The onboarding link is emailed to them; they fill in everything else through it: personal and contact details, Aadhaar and PAN, a photo, and their acceptance of the company policies."
       />
       <Panel>
         <form onSubmit={submit} className="flex flex-col gap-8" noValidate>
@@ -101,6 +103,23 @@ export function NewEmployee() {
                 value={designation}
                 onChange={(e) => setDesignation(e.target.value)}
                 maxLength={100}
+                required
+              />
+            </Field>
+            <Field
+              label="Personal email"
+              htmlFor="n-email"
+              hint="The onboarding link is emailed here, from your connected Gmail"
+              error={errors.email}
+            >
+              <Input
+                id="n-email"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                maxLength={254}
                 required
               />
             </Field>
@@ -135,8 +154,17 @@ export function NewEmployee() {
             />
           </div>
           <div className="flex gap-3 border-t border-line pt-6">
-            <Button type="submit" disabled={pending || !name.trim() || !designation.trim() || !(Number(salary) > 0)}>
-              {pending ? "Creating…" : "Create onboarding link"}
+            <Button
+              type="submit"
+              disabled={
+                pending ||
+                !name.trim() ||
+                !designation.trim() ||
+                !email.includes("@") ||
+                !(Number(salary) > 0)
+              }
+            >
+              {pending ? "Sending…" : "Add and email the link"}
             </Button>
           </div>
         </form>
