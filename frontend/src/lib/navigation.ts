@@ -12,16 +12,27 @@ export type SectionId =
   | "expenses"
   | "banking"
   | "people"
+  | "reimbursements"
   | "approvals"
   | "contacts"
   | "integrations"
   | "settings";
+
+export type SectionGroup = "finance" | "hr";
+
+/** The sidebar's collapsible groups, in order. */
+export const GROUPS: readonly { id: SectionGroup; label: string }[] = [
+  { id: "finance", label: "Finance" },
+  { id: "hr", label: "HR" },
+];
 
 export interface Section {
   id: SectionId;
   label: string;
   href: string;
   description: string;
+  /** The sidebar group it sits in; none: always shown, above or below the groups. */
+  group?: SectionGroup;
   /** Only owners and admins see it (the API refuses everyone else anyway). */
   managersOnly?: boolean;
 }
@@ -37,6 +48,7 @@ export const SECTIONS: readonly Section[] = [
     id: "copilot",
     label: "Copilot",
     href: "/copilot",
+    group: "finance",
     description:
       "Ask about your books or describe a transaction. LedgerPilot drafts it from your records; nothing is saved until you confirm.",
   },
@@ -44,12 +56,14 @@ export const SECTIONS: readonly Section[] = [
     id: "inbox",
     label: "Inbox",
     href: "/inbox",
+    group: "finance",
     description: "Incoming emails, documents and instructions, and what LedgerPilot proposes.",
   },
   {
     id: "documents",
     label: "Documents",
     href: "/documents",
+    group: "finance",
     description:
       "Upload bills, receipts and invoices. LedgerPilot reads them, checks them against your books and drafts the record.",
   },
@@ -57,20 +71,37 @@ export const SECTIONS: readonly Section[] = [
     id: "invoices",
     label: "Invoices",
     href: "/invoices",
+    group: "finance",
     description: "Create, track and follow up on invoices sent to customers.",
   },
   {
     id: "expenses",
     label: "Expenses",
     href: "/expenses",
+    group: "finance",
     description: "Bills and receipts from vendors, categorised and matched to documents.",
   },
   {
     id: "banking",
     label: "Banking",
     href: "/banking",
+    group: "finance",
     description:
       "Bank and cash accounts. Payments you record land here, so every balance is always up to date.",
+  },
+  {
+    id: "approvals",
+    label: "Approvals",
+    href: "/approvals",
+    group: "finance",
+    description: "Every proposed operation waits here until an authorised person approves it.",
+  },
+  {
+    id: "contacts",
+    label: "Contacts",
+    href: "/contacts",
+    group: "finance",
+    description: "Customers and vendors, with their transaction history.",
   },
   {
     id: "people",
@@ -78,19 +109,17 @@ export const SECTIONS: readonly Section[] = [
     href: "/people",
     description:
       "Employees: onboarding links, personal details, documents and E-ID cards. Only owners and admins see this.",
+    group: "hr",
     managersOnly: true,
   },
   {
-    id: "approvals",
-    label: "Approvals",
-    href: "/approvals",
-    description: "Every proposed operation waits here until an authorised person approves it.",
-  },
-  {
-    id: "contacts",
-    label: "Contacts",
-    href: "/contacts",
-    description: "Customers and vendors, with their transaction history.",
+    id: "reimbursements",
+    label: "Reimbursements",
+    href: "/reimbursements",
+    description:
+      "Expenses employees claim in the employee portal. Approve to book them as expenses, then pay them from a bank account.",
+    group: "hr",
+    managersOnly: true,
   },
   {
     id: "integrations",

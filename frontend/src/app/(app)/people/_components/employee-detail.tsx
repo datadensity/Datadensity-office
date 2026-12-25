@@ -28,6 +28,7 @@ export function EmployeeDetail({ id }: { id: string }) {
   const org = useOrganization();
   const employee = useResource(() => hrApi.employee(org.id, id), `${org.id}:${id}`);
   const [link, setLink] = useState<OnboardingLink | null>(null);
+  const [resetLink, setResetLink] = useState<OnboardingLink | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const sending = employee.data?.welcome_status === "PENDING";
@@ -76,6 +77,9 @@ export function EmployeeDetail({ id }: { id: string }) {
 
       <ApiErrorAlert error={error} />
       {link && <LinkCard link={link} name={e.name.split(" ")[0]} />}
+      {resetLink && (
+        <LinkCard link={resetLink} name={e.name.split(" ")[0]} title="PIN reset link" />
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
@@ -151,6 +155,40 @@ export function EmployeeDetail({ id }: { id: string }) {
                 </div>
                 <p className="text-[12px] text-faint">
                   Drawn from the current details, so a correction shows here at once.
+                </p>
+              </div>
+            </Panel>
+          )}
+
+          {active && (
+            <Panel title="Employee portal">
+              <div className="flex flex-col gap-4 text-[13px]">
+                {e.portal_locked_until ? (
+                  <Alert tone="negative">
+                    Locked after too many wrong PINs, until{" "}
+                    {formatDateTime(e.portal_locked_until)}. A PIN reset link unlocks it.
+                  </Alert>
+                ) : (
+                  <p className="text-muted">
+                    {e.portal_ready
+                      ? `Signs in with ${e.employee_code} and their PIN to claim expenses and download their documents.`
+                      : "No PIN yet."}
+                  </p>
+                )}
+                <div>
+                  <Button
+                    variant="secondary"
+                    disabled={pending}
+                    onClick={() =>
+                      void run(async () => setResetLink(await hrApi.pinResetLink(org.id, e.id)))
+                    }
+                  >
+                    PIN reset link
+                  </Button>
+                </div>
+                <p className="text-[12px] text-faint">
+                  For a forgotten PIN. The link works once, for 24 hours; the old PIN stops working
+                  when a new one is set.
                 </p>
               </div>
             </Panel>

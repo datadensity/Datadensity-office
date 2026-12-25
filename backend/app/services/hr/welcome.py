@@ -11,16 +11,12 @@ import logging
 import uuid
 from collections.abc import Callable
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.core.errors import NotFoundError
 from app.db.base import utc_now
-from app.db.models import Channel, ChannelConnection, ConnectionStatus, GoogleCredential, User
+from app.db.models import User
 from app.hr import id_card, joining_letter
 from app.hr.profile import hr_profile
 from app.hr.welcome_email import Welcome, build
-from app.integrations.gmail import GMAIL_SEND_SCOPE, GmailClient
 from app.integrations.google_api import (
     GoogleApi,
     GoogleApiError,
@@ -30,6 +26,7 @@ from app.integrations.google_api import (
 from app.jobs.queue import ClaimedJob
 from app.jobs.worker import JobError
 from app.models.employees import Employee, EmployeeStatus, WelcomeStatus
+from app.services.hr.access import portal_url
 from app.services.hr.documents import (
     MAX_PHOTO_BYTES,
     card_details,
@@ -39,22 +36,24 @@ from app.services.hr.documents import (
 )
 from app.services.hr.files import FileKind
 from app.services.hr.handle import HrHandle, HrUnavailable, OpenHr
+from app.services.hr.mail import NO_SEND, CantSend, gmail_sender
 
 logger = logging.getLogger(__name__)
 
 HR_ACTOR = "system:hr"
-NO_GMAIL = "Connect Gmail in Integrations so LedgerPilot can send emails, then press Resend."
-NO_SEND = "Reconnect Gmail in Integrations to allow sending emails, then press Resend."
-
-
-class _CantSend(Exception):
-    pass
 
 
 class EmployeeWelcomeJob:
-    def __init__(self, open_hr: OpenHr, google_api: Callable[[uuid.UUID], GoogleApi]) -> None:
+    def __init__(
+        self,
+        open_hr: OpenHr,
+        google_api: Callable[[uuid.UUID], GoogleApi],
+        *,
+        frontend_url: str,
+    ) -> None:
         self._open_hr = open_hr
         self._api = google_api
+        self._frontend = frontend_url
 
     async def __call__(self, job: ClaimedJob) -> None:
         if job.organization_id is None:
@@ -78,7 +77,7 @@ class EmployeeWelcomeJob:
 
         try:
             employee, card, letter = await self._file_documents(h, employee)
-            gmail, sender = await self._sender(h.db, h.org.id)
+            gmail, sender = await gmail_sender(h.db, h.org.id, self._api)
             owner = await h.db.get(User, h.org.owner_user_id)
             sign = signatory(
                 hr_profile(h.org.hr_profile), owner.name if owner else None, legal_name(h.org)
@@ -95,13 +94,13 @@ class EmployeeWelcomeJob:
                     joining_date=employee.joining_date,
                     signatory_name=sign.name,
                     signatory_title=sign.title,
-                    portal_url=None,  # the employee portal arrives in H2
+                    portal_url=portal_url(self._frontend),
                 ),
                 id_card_png=card,
                 joining_letter_pdf=letter,
             )
             await gmail.send(message.as_bytes())
-        except _CantSend as exc:
+        except CantSend as exc:
             await self._record(h, employee_id, WelcomeStatus.FAILED, str(exc))
             return
         except GoogleTransientError as exc:
@@ -181,26 +180,6 @@ class EmployeeWelcomeJob:
                 expected_version=current.version,
             )
         return saved, card, letter
-
-    async def _sender(
-        self, db: AsyncSession, organization_id: uuid.UUID
-    ) -> tuple[GmailClient, str]:
-        connection = await db.scalar(
-            select(ChannelConnection).where(
-                ChannelConnection.organization_id == organization_id,
-                ChannelConnection.channel == Channel.GMAIL,
-            )
-        )
-        if (
-            connection is None
-            or connection.status != ConnectionStatus.ACTIVE
-            or connection.connected_by_user_id is None
-        ):
-            raise _CantSend(NO_GMAIL)
-        credential = await db.get(GoogleCredential, connection.connected_by_user_id)
-        if credential is None or GMAIL_SEND_SCOPE not in credential.scopes.split():
-            raise _CantSend(NO_SEND)
-        return GmailClient(self._api(connection.connected_by_user_id)), connection.external_account
 
     async def _record(
         self, h: HrHandle, employee_id: uuid.UUID, status: WelcomeStatus, error: str | None

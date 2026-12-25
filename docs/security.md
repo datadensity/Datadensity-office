@@ -22,6 +22,12 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 - **New in Phase 11:** sessions end after `SESSION_IDLE_HOURS` (72) without use, as well as after `SESSION_TTL_DAYS` (14). Settings → **Signed-in devices** lists your browsers. You can sign out one of them, or every browser except this one. Housekeeping deletes ended sessions daily.
 - Signing out deletes the session server-side, so a copied cookie stops working at once.
 
+### Employee portal (D-049)
+- Employees sign in with their code and a 6-digit PIN (scrypt). Wrong code and wrong PIN answer alike and take the same time. 5 wrong PINs lock the code 15 minutes, 10 one hour, then a day per further 5; sign-in is also rate limited by IP.
+- The portal cookie `lp_portal` is separate from the app's session, lasts 12 hours, and is scoped to `/api/v1/portal`, so it can't reach any other API route. Tests check that a portal session gets 401 from the app API.
+- PIN reset links are one-time, 24 hours, stored as SHA-256, and replaced when a new one is made. Using one signs out every device.
+- Employees see only their own claims and receipts (404 otherwise). Receipts are served with `no-store`, `nosniff` and `frame-ancestors` limited to the app.
+
 ### Organisation isolation and roles
 - **New in Phase 11:** one router-level guard (`deps.organization_guard`) refuses every `/organizations/{organization_id}/…` route to anyone who is not a member. It runs before the body is read or validated. Services still check roles (owner, admin, member) and four-eyes rules.
 - Every spreadsheet row carries `organization_id`. Reads drop rows of other organisations, and the integrity check reports them.

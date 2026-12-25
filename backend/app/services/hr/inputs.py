@@ -2,12 +2,15 @@
 
 import re
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Self
+from uuid import UUID
 
 from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
 from app.hr import rules
 from app.models.employees import Gender
+from app.models.reimbursements import REIMBURSEMENT_CATEGORIES
 from app.services.finance.inputs import Email, InputModel
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -181,3 +184,60 @@ class OnboardingForm(_Bank):
         if self.emergency_contact_phone == self.phone:
             raise ValueError("The emergency contact needs a number other than your own")
         return self
+
+
+# --- Reimbursements (D-049) ------------------------------------------------------------
+
+MAX_CLAIM = Decimal("1000000")  # ten lakh: anything bigger is not a reimbursement
+
+
+def _category_key(value: str) -> str:
+    if value not in REIMBURSEMENT_CATEGORIES:
+        raise ValueError("Choose a category from the list")
+    return value
+
+
+def _at_least(n: int, what: str):
+    def check(value: str) -> str:
+        if len(value) < n:
+            raise ValueError(f"Describe {what} in a few more words")
+        return value
+
+    return check
+
+
+class ClaimInput(InputModel):
+    """What an employee enters in the portal. Without a receipt, the reason
+    there is none is required (checked by the service, which sees the file)."""
+
+    expense_date: date
+    category: Annotated[str, AfterValidator(_category_key)]
+    description: Annotated[str, AfterValidator(_block(500)), AfterValidator(_at_least(5, "it"))]
+    amount: Annotated[Decimal, Field(gt=0, le=MAX_CLAIM, max_digits=9, decimal_places=2)]
+    no_receipt_reason: Annotated[
+        str | None,
+        BeforeValidator(_blank_to_none),
+        AfterValidator(_optional(_block(500))),
+    ] = None
+
+
+class ApproveInput(InputModel):
+    version: int
+    note: Notes = None
+    # The expense category it is booked under; omit for the usual one.
+    expense_category: str | None = None
+
+
+class RejectInput(InputModel):
+    version: int
+    note: Annotated[str, AfterValidator(_block(2000)), AfterValidator(_at_least(3, "the reason"))]
+
+
+class PayInput(InputModel):
+    version: int
+    account_id: UUID | None = None  # omit for the default bank or cash account
+    payment_date: date | None = None  # omit for today
+    # UTR or cheque number; at most 50, like an expense payment's reference.
+    reference: Annotated[
+        str | None, BeforeValidator(_blank_to_none), AfterValidator(_optional(_line(50)))
+    ] = None

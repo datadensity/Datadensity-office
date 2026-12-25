@@ -20,7 +20,7 @@ class Welcome:
     joining_date: date | None
     signatory_name: str
     signatory_title: str
-    portal_url: str | None  # None until the employee portal exists (H2)
+    portal_url: str | None
 
 
 def _first(name: str) -> str:

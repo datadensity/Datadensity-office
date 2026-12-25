@@ -23,9 +23,17 @@ PUBLIC = {
     # The onboarding form: the secret one-time token in the path is the credential.
     ("GET", f"{API}/join/{{token}}"),
     ("POST", f"{API}/join/{{token}}"),
+    # The employee portal's sign-in and PIN reset links (D-049). Its other routes
+    # need the portal's own session, which the loop below checks (401).
+    ("POST", f"{API}/portal/session"),
+    ("GET", f"{API}/portal/pin-reset/{{token}}"),
+    ("POST", f"{API}/portal/pin-reset/{{token}}"),
 }
 # Signing out without a session is harmless and always succeeds.
-IDEMPOTENT_WITHOUT_SESSION = {("POST", f"{API}/auth/logout")}
+IDEMPOTENT_WITHOUT_SESSION = {
+    ("POST", f"{API}/auth/logout"),
+    ("DELETE", f"{API}/portal/session"),
+}
 
 
 @pytest.fixture

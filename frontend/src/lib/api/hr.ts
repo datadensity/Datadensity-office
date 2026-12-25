@@ -66,6 +66,8 @@ export interface Employee {
   /** Invited, and the last link ran out (or there is none): make a new one. */
   link_expired: boolean;
   portal_ready: boolean;
+  /** Too many wrong PINs: a PIN reset link unlocks it. */
+  portal_locked_until: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -135,6 +137,8 @@ export const hrApi = {
     apiFetch<Employee>(employee(orgId, id), { method: "PUT", json: input }),
   newLink: (orgId: string, id: string) =>
     apiFetch<OnboardingLink>(`${employee(orgId, id)}/link`, { method: "POST" }),
+  pinResetLink: (orgId: string, id: string) =>
+    apiFetch<OnboardingLink>(`${employee(orgId, id)}/pin-reset`, { method: "POST" }),
   resendWelcome: (orgId: string, id: string) =>
     apiFetch<Employee>(`${employee(orgId, id)}/welcome`, { method: "POST" }),
   settings: (orgId: string) => apiFetch<HrSettings>(`${base(orgId)}/hr/settings`),
@@ -211,3 +215,81 @@ export function hrFieldErrors(error: unknown): Record<string, string> {
   const fields = (error.body.details.fields ?? {}) as Record<string, string>;
   return { ...fieldErrors(error), ...fields };
 }
+
+// --- Reimbursements (D-049) --------------------------------------------------------------
+
+export type ClaimStatus = "SUBMITTED" | "APPROVED" | "REJECTED" | "PAID" | "WITHDRAWN";
+
+export const CLAIM_STATUS_LABEL: Record<ClaimStatus, string> = {
+  SUBMITTED: "Waiting",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  PAID: "Paid",
+  WITHDRAWN: "Withdrawn",
+};
+
+/** What employees choose from (backend REIMBURSEMENT_CATEGORIES). */
+export const CLAIM_CATEGORIES = [
+  "Travel",
+  "Local conveyance",
+  "Fuel",
+  "Accommodation",
+  "Meals",
+  "Client meeting",
+  "Telephone and internet",
+  "Office supplies",
+  "Training",
+  "Other",
+] as const;
+
+/** A claim as its employee sees it. */
+export interface Claim {
+  id: string;
+  version: number;
+  status: ClaimStatus;
+  claim_number: string;
+  expense_date: string;
+  category: string;
+  description: string;
+  amount: string;
+  currency: string;
+  has_receipt: boolean;
+  no_receipt_reason: string | null;
+  submitted_at: string;
+  decided_at: string | null;
+  decision_note: string | null;
+  paid_at: string | null;
+  payment_reference: string | null;
+}
+
+/** A claim as an owner or admin sees it. */
+export interface Reimbursement extends Claim {
+  employee_id: string;
+  employee_code: string;
+  employee_name: string;
+  decided_by: string | null;
+  expense_id: string | null;
+  /** The expense category it is (or will be) booked under. */
+  expense_category: string;
+}
+
+const claims = (orgId: string) => `${base(orgId)}/reimbursements`;
+
+export const reimbursementsApi = {
+  list: (orgId: string, status?: ClaimStatus) =>
+    apiFetch<Reimbursement[]>(`${claims(orgId)}${status ? `?status=${status}` : ""}`),
+  get: (orgId: string, id: string) => apiFetch<Reimbursement>(`${claims(orgId)}/${id}`),
+  receiptUrl: (orgId: string, id: string) => apiUrl(`${claims(orgId)}/${id}/receipt`),
+  approve: (
+    orgId: string,
+    id: string,
+    input: { version: number; note?: string; expense_category?: string },
+  ) => apiFetch<Reimbursement>(`${claims(orgId)}/${id}/approve`, { method: "POST", json: input }),
+  reject: (orgId: string, id: string, input: { version: number; note: string }) =>
+    apiFetch<Reimbursement>(`${claims(orgId)}/${id}/reject`, { method: "POST", json: input }),
+  pay: (
+    orgId: string,
+    id: string,
+    input: { version: number; account_id?: string; payment_date?: string; reference?: string },
+  ) => apiFetch<Reimbursement>(`${claims(orgId)}/${id}/pay`, { method: "POST", json: input }),
+};

@@ -15,6 +15,7 @@ from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.lines import ExpenseItem, InvoiceItem
 from app.models.messages import Message
+from app.models.reimbursements import Reimbursement
 from app.storage.base import Repository
 from app.storage.locks import WriteLock
 
@@ -40,6 +41,7 @@ class FinanceContext:
     bank_accounts: Repository[BankAccount]  # D-047
     bank_transactions: Repository[BankTransaction]
     employees: Repository[Employee]  # D-048
+    reimbursements: Repository[Reimbursement]  # D-049
     # Who is acting, as written to the audit log ("user:<email>", "system:<name>").
     actor: str = "system"
 

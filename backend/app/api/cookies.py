@@ -53,3 +53,26 @@ def clear_oauth_state_cookie(response: Response, settings: Settings) -> None:
         secure=settings.secure_cookies,
         samesite="lax",
     )
+
+
+PORTAL_COOKIE = "lp_portal"
+# Sent only to the employee portal's endpoints (D-049), never to the rest of the API.
+PORTAL_PATH_SUFFIX = "/portal"
+
+
+def set_portal_cookie(response: Response, settings: Settings, token: str, max_age: int) -> None:
+    response.set_cookie(
+        PORTAL_COOKIE,
+        token,
+        max_age=max_age,
+        path=settings.api_prefix + PORTAL_PATH_SUFFIX,
+        **_common(settings),  # type: ignore[arg-type]
+    )
+
+
+def clear_portal_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        PORTAL_COOKIE,
+        path=settings.api_prefix + PORTAL_PATH_SUFFIX,
+        **_common(settings),  # type: ignore[arg-type]
+    )

@@ -6,8 +6,16 @@ import { Input } from "@/components/ui/field";
 import type { OnboardingLink } from "@/lib/api/hr";
 import { formatDateTime } from "@/lib/locale";
 
-/** A fresh onboarding link, to copy and send by hand. It is shown only once. */
-export function LinkCard({ link, name }: { link: OnboardingLink; name: string }) {
+/** A fresh onboarding or PIN reset link, to copy and send by hand. Shown only once. */
+export function LinkCard({
+  link,
+  name,
+  title = "Onboarding link",
+}: {
+  link: OnboardingLink;
+  name: string;
+  title?: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -25,13 +33,13 @@ export function LinkCard({ link, name }: { link: OnboardingLink; name: string })
 
   return (
     <div className="flex flex-col gap-4 border border-accent/60 bg-ink p-5">
-      <span className="text-[11px] uppercase tracking-[0.18em] text-accent">Onboarding link</span>
+      <span className="text-[11px] uppercase tracking-[0.18em] text-accent">{title}</span>
       <div className="flex flex-col gap-3 sm:flex-row">
         <Input
           ref={input}
           readOnly
           value={link.url}
-          aria-label="Onboarding link"
+          aria-label={title}
           onFocus={(e) => e.currentTarget.select()}
           className="font-mono text-[12px]"
         />

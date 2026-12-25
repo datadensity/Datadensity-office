@@ -2,7 +2,8 @@
 
     LedgerPilot — <organisation>/
       HR/
-        <code> <name>/     photo, Aadhaar, PAN, E-ID card, joining letter
+        <code> <name>/     photo, Aadhaar, PAN, E-ID card, joining letter,
+                           reimbursement receipts (D-049)
 
 Folders and files are tagged (Drive app properties) with the employee id and
 the kind of file, so they are found again after a rename, and a lost upload
@@ -82,7 +83,7 @@ class EmployeeFiles:
         self,
         employee_id: UUID,
         folder_id: str,
-        kind: FileKind,
+        kind: str,  # a FileKind, or e.g. "receipt:<claim id>"
         name: str,
         mime_type: str,
         content: bytes,
@@ -90,7 +91,7 @@ class EmployeeFiles:
         replace: str | None = None,
     ) -> str:
         """Store a file; with `replace` (an existing file id), overwrite that file."""
-        tag = {EMPLOYEE_FILE_PROPERTY: f"{employee_id}:{kind.value}"}
+        tag = {EMPLOYEE_FILE_PROPERTY: f"{employee_id}:{kind}"}
         if replace:
             try:
                 await self._drive.replace_content(

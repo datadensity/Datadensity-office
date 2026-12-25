@@ -1,4 +1,5 @@
-"""Onboarding links (D-048): random tokens, stored as SHA-256 only."""
+"""Onboarding and PIN reset links (D-048, D-049): random tokens, stored as
+SHA-256 only."""
 
 import hashlib
 import secrets
@@ -17,3 +18,11 @@ def token_hash(token: str) -> str:
 
 def join_url(frontend_url: str, token: str) -> str:
     return f"{frontend_url.rstrip('/')}/join/{token}"
+
+
+def portal_url(frontend_url: str) -> str:
+    return f"{frontend_url.rstrip('/')}/portal"
+
+
+def pin_reset_url(frontend_url: str, token: str) -> str:
+    return f"{frontend_url.rstrip('/')}/portal/reset/{token}"

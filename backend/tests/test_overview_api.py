@@ -49,6 +49,7 @@ def test_overview_counts_revenue_waiting_work_and_activity(client, base):
         "messages": 0,
         "documents": 0,
         "inbox": 0,
+        "reimbursements": 0,
     }
 
     approve = request_for(client, base, first["id"])

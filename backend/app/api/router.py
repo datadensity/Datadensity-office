@@ -23,6 +23,8 @@ from app.api.routes import (
     maintenance,
     messages,
     organizations,
+    portal,
+    reimbursements,
     spreadsheet,
     webhooks,
 )
@@ -35,6 +37,8 @@ api_router.include_router(integrations.router)
 api_router.include_router(webhooks.router)
 # The onboarding form: authenticated by the link's token (D-048).
 api_router.include_router(join.router)
+# The employee portal: its own code + PIN session, or a reset link's token (D-049).
+api_router.include_router(portal.router)
 
 # Every route here that has an {organization_id} is refused to non-members
 # before anything else runs (deps.organization_guard).
@@ -48,6 +52,7 @@ for module_router in (
     expenses.router,
     banking.router,
     employees.router,
+    reimbursements.router,
     finance.router,
     documents.router,
     copilot.router,

@@ -365,6 +365,27 @@ frontend/src/components/organization/hr-settings-panel.tsx   Settings → HR (po
 - Files are served to managers only, with `no-store`, `nosniff` and `frame-ancestors` limited to the app's origins. Photos are opened only as JPEG, PNG or WebP.
 - Sending needs the `gmail.send` scope; without it the employee is still onboarded and the page shows why, with Resend.
 
+## HR, part 2: employee portal and reimbursements (D-049)
+
+```text
+app/models/reimbursements.py           Reimbursement (tab Reimbursements 123), statuses, employee categories → expense categories
+app/db/models.py                       EmployeeSession (employee_sessions); EmployeeAccess pin_reset_token_hash / expires_at
+app/services/hr/portal.py              PortalAuth: sign in (code + PIN, lockout), identify, sign out, change PIN, reset PIN
+app/services/hr/reimbursements.py      EmployeeClaims (submit, withdraw, own claims) and ReimbursementService (approve → expense, reject, pay)
+app/services/hr/claim_notice.py        job reimbursement_notice: approved / not approved / paid email (app/hr/claim_email.py)
+app/services/hr/mail.py                gmail_sender shared by the welcome and claim emails
+app/api/routes/portal.py               /portal/...: session, me, pin, id-card, joining-letter, reimbursements, pin-reset/{token}
+app/api/routes/reimbursements.py       /organizations/{id}/reimbursements/...: list, get, receipt, approve, reject, pay
+frontend/src/app/portal/               sign-in and home, claims/new, pin, reset/[token] (outside the signed-in app)
+frontend/src/components/portal/        the portal's components
+frontend/src/app/(app)/reimbursements/ the manager's list and claim page
+```
+
+- Portal cookie `lp_portal` has `path=/api/v1/portal`: the browser sends it only to portal routes. `GET /portal/me` answers 401 when signed out; the page then shows sign-in.
+- Flow: employee submits (receipt to Drive `HR/<code> <name>/`, row SUBMITTED) → manager approves → `ExpenseService.create` (idempotency key `reimbursement:<id>`) then the expense becomes APPROVED and the claim APPROVED → manager pays → `ExpenseService.set_payment_status(PAID, account)` → claim PAID. Each step queues `reimbursement_notice`.
+- The status shown is derived: an APPROVED claim whose expense is paid reads PAID.
+- Sidebar: `navigation.ts` gives each section a `group` (`finance` or `hr`) and `managersOnly`; the sidebar draws collapsible groups and keeps closed groups in `localStorage` (`lp.nav.closed`).
+
 ## Errors
 
 All error responses share one envelope:

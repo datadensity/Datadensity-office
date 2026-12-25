@@ -24,7 +24,8 @@ from dataclasses import dataclass
 # · 7 Invoices.customer_name, Expenses.vendor_name; Organizations, Users, Jobs tabs dropped
 # · 8 BankAccounts and BankTransactions (D-047)
 # · 9 Employees (D-048)
-SCHEMA_VERSION = 9
+# · 10 Reimbursements (D-049)
+SCHEMA_VERSION = 10
 # Bump to re-apply colours, column visibility, labels and tab order to every sheet.
 STYLE_VERSION = 2  # 2: black text everywhere
 SPREADSHEET_TITLE = "LedgerPilot Finance DB"
@@ -254,6 +255,42 @@ TABS: tuple[TabSchema, ...] = (
             "joining_date",
             "email",
             "phone",
+        ),
+    ),
+    _tab(
+        "Reimbursements",
+        123,
+        "claim_number",
+        "employee_id",
+        "employee_code",
+        "employee_name",
+        "expense_date",
+        "category",
+        "description",
+        "amount",
+        "currency",
+        "receipt_file_id",
+        "no_receipt_reason",
+        "submitted_at",
+        "decided_at",
+        "decided_by",
+        "decision_note",
+        "expense_id",
+        "paid_at",
+        "payment_reference",
+        shown=(
+            "status",
+            "claim_number",
+            "employee_code",
+            "employee_name",
+            "expense_date",
+            "category",
+            "description",
+            "amount",
+            "currency",
+            "decided_by",
+            "decision_note",
+            "paid_at",
         ),
     ),
     _tab(

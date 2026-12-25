@@ -48,6 +48,7 @@ npx tsc --noEmit && npm run lint && npm run build
 | Overview | `test_overview_api.py` |
 | Bank and cash accounts, payments into accounts, transfers, voids, sheet upgrade | `test_banking.py` |
 | Employees: Aadhaar/PAN/PIN rules, E-ID card, onboarding link to welcome email, expired and replaced links, changed policies, members kept out | `test_employees.py` |
+| Employee portal and reimbursements: code + PIN sign-in, scoped cookie, lockout and reset link, PIN change signs out other devices, claim → approve → expense → pay with bank balance and emails, reject, withdraw, privacy between employees, members kept out | `test_reimbursements.py` |
 | Pilot feedback and usage report | `test_feedback.py` |
 | Google API clients, connected integrations | `test_google_api.py`, `test_integrations.py` |
 
@@ -130,6 +131,17 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] The employee page: details, documents (images and PDFs show), the E-ID card, Welcome email "Sent". Edit the role → the card shows the new role.
 - [ ] Drive: HR / <code> <name> holds the uploads, the card and the letter. The Employees tab shows the row; AuditLog shows "(private)" for personal fields.
 - [ ] Add another employee, wait for the link to expire (or press New link) → the old link stops working.
+
+**2c. Employee portal and reimbursements**
+- [ ] The sidebar shows Finance and HR groups. Collapse one, reload → it stays collapsed. Open a page inside it → it opens.
+- [ ] Open `/portal` in a private window. Sign in with the employee code and PIN from onboarding → name, details, ID card, joining letter.
+- [ ] A wrong PIN 5 times → "Too many wrong PINs". The employee page shows the portal locked. Press PIN reset link, open it, set a new PIN → sign in works.
+- [ ] Change PIN in the portal → other browsers signed in as the employee are signed out.
+- [ ] New claim with a receipt photo → it shows "Waiting". New claim without a receipt and a short reason → refused; a longer reason → sent. Withdraw one.
+- [ ] The overview and sidebar show the waiting count. HR → Reimbursements → open the claim: the receipt shows. Approve → an approved expense with the claim number exists under Expenses.
+- [ ] Pay from HDFC → the passbook shows the payment and the claim reads Paid in the portal. The employee received "approved" and "has been paid" emails.
+- [ ] Reject another claim with a reason → the portal shows the reason; the email says "was not approved".
+- [ ] Sheets: the Reimbursements tab shows each claim's status. Drive: the receipt sits in the employee's folder.
 
 **3. Documents and AI**
 - [ ] Documents: upload a real PDF bill → status moves to "needs review" within a minute.

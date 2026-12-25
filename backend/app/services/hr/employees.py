@@ -24,7 +24,7 @@ from app.hr.profile import HrProfile, hr_profile, policies_version
 from app.jobs.queue import JobQueue
 from app.models.employees import Employee, EmployeeStatus, WelcomeStatus
 from app.services.finance.context import FinanceContext
-from app.services.hr.access import LINK_TTL, join_url, new_token, token_hash
+from app.services.hr.access import LINK_TTL, join_url, new_token, pin_reset_url, token_hash
 from app.services.hr.documents import (
     MAX_PHOTO_BYTES,
     card_details,
@@ -51,6 +51,7 @@ class EmployeeView:
     link_expires_at: datetime | None  # an unused onboarding link, while it is valid
     link_expired: bool  # INVITED and the last link ran out (or there is none)
     portal_ready: bool  # a PIN is set and access is on
+    portal_locked_until: datetime | None = None  # too many wrong PINs (D-049)
 
 
 @dataclass(frozen=True)
@@ -183,6 +184,21 @@ class EmployeeService:
         if employee.status != EmployeeStatus.INVITED:
             raise DomainValidationError("This employee has already completed onboarding.")
         return await self._issue_link(employee)
+
+    async def pin_reset_link(self, employee_id: uuid.UUID) -> NewLink:
+        """A 24-hour link where the employee sets a new portal PIN (D-049). It also
+        unlocks a code locked by wrong PINs; the previous reset link stops working."""
+        self._require_manager()
+        employee = await self._ctx.employees.get(self._org.id, employee_id)
+        access = await self._access(employee_id)
+        if employee.status != EmployeeStatus.ACTIVE or access is None or not access.active:
+            raise DomainValidationError("A PIN can be reset once the employee has onboarded.")
+        token = new_token()
+        expires = utc_now() + LINK_TTL
+        access.pin_reset_token_hash = token_hash(token)
+        access.pin_reset_expires_at = expires
+        await self._db.flush()
+        return NewLink(url=pin_reset_url(self._frontend, token), expires_at=expires)
 
     async def resend_welcome(self, employee_id: uuid.UUID) -> EmployeeView:
         self._require_manager()
@@ -322,6 +338,9 @@ class EmployeeService:
             link_expires_at=access.invite_expires_at if live and access else None,
             link_expired=e.status == EmployeeStatus.INVITED and not live,
             portal_ready=bool(access and access.pin_hash and access.active),
+            portal_locked_until=access.locked_until
+            if access and access.locked_until and access.locked_until > now
+            else None,
         )
 
 

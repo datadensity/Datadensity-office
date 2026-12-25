@@ -12,6 +12,7 @@ one request per tab that the overview needs anyway.
 """
 
 import asyncio
+import dataclasses
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -26,8 +27,10 @@ from app.models.documents import Document, DocumentStatus, ProcessingStatus
 from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.messages import Message, MessageStatus
+from app.models.reimbursements import ReimbursementStatus
 from app.services.finance.context import FinanceContext
 from app.services.finance.summary import FinanceSummary, summarise_records
+from app.storage.sheets_repository import SpreadsheetNeedsRepair
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +47,7 @@ class Attention:
     approvals: int = 0  # requests waiting for a decision
     messages: int = 0  # Inbox: a draft to confirm, or a failure
     documents: int = 0  # uploads read and waiting for review, or failed
+    reimbursements: int = 0  # claims waiting for an owner or admin (D-049)
 
     @property
     def inbox(self) -> int:
@@ -114,7 +118,15 @@ async def attention(ctx: FinanceContext) -> Attention:
     approvals, documents, messages = await asyncio.gather(
         ctx.approvals.list(org), ctx.documents.list(org), ctx.messages.list(org)
     )
-    return _attention(ctx, approvals, documents, messages)
+    found = _attention(ctx, approvals, documents, messages)
+    if not ctx.is_manager:
+        return found
+    try:
+        claims = await ctx.reimbursements.list(org)
+    except SpreadsheetNeedsRepair:
+        return found  # an older sheet, before its Reimbursements tab is added
+    waiting = sum(1 for c in claims if c.status == ReimbursementStatus.SUBMITTED)
+    return dataclasses.replace(found, reimbursements=waiting)
 
 
 async def overview(ctx: FinanceContext, *, limit: int = ACTIVITY_LIMIT) -> Overview:

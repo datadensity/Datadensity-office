@@ -23,6 +23,7 @@ from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.lines import ExpenseItem, InvoiceItem
 from app.models.messages import Message
+from app.models.reimbursements import Reimbursement
 from app.services.finance.context import FinanceContext
 from app.storage.locks import LocalWriteLock
 from app.storage.memory import InMemoryRepository
@@ -207,5 +208,6 @@ def memory_context(
         bank_accounts=InMemoryRepository[BankAccount]("BankAccount"),
         bank_transactions=InMemoryRepository[BankTransaction]("BankTransaction"),
         employees=InMemoryRepository[Employee]("Employee"),
+        reimbursements=InMemoryRepository[Reimbursement]("Reimbursement"),
         actor=actor,
     )

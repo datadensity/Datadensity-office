@@ -213,6 +213,8 @@ export interface Attention {
   messages: number;
   documents: number;
   inbox: number;
+  /** Claims waiting for a decision; owners and admins only (D-049). */
+  reimbursements?: number;
 }
 
 export type ActivityKind = "invoice" | "expense" | "approval" | "document" | "message";

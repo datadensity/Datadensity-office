@@ -17,8 +17,9 @@ These hold what the platform needs to operate, never business records
 - accounting_connections     Xero (and later others), with encrypted tokens
 - spreadsheet_backups        copies of an organisation's spreadsheet in its Drive
 - integrity_reports          the latest integrity check of each spreadsheet
-- employee_access            onboarding links and portal PINs of employees (D-048;
+- employee_access            onboarding and PIN reset links, portal PINs of employees (D-048;
                              the employee record itself is in the Employees tab)
+- employee_sessions          signed-in employee portal sessions (D-049)
 
 Any change here needs a migration in `migrations/versions/`.
 """
@@ -443,9 +444,29 @@ class EmployeeAccess(Base):
     pin_hash: Mapped[str | None] = mapped_column(String(128))
     failed_attempts: Mapped[int] = mapped_column(default=0)
     locked_until: Mapped[datetime | None]
+    # A manager's PIN reset link (D-049), SHA-256 like the onboarding link.
+    pin_reset_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    pin_reset_expires_at: Mapped[datetime | None]
     active: Mapped[bool] = mapped_column(default=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
+
+
+class EmployeeSession(Base):
+    """A signed-in employee portal session (D-049). Separate from user sessions:
+    it can only reach the portal's own endpoints. The cookie value is stored as
+    SHA-256 only."""
+
+    __tablename__ = "employee_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    access_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("employee_access.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    expires_at: Mapped[datetime]
+    user_agent: Mapped[str | None] = mapped_column(String(512))

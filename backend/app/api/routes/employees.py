@@ -118,6 +118,11 @@ async def new_link(employee_id: uuid.UUID, employees: EmployeesDep) -> LinkOut:
     return LinkOut.of(await employees.new_link(employee_id))
 
 
+@router.post("/employees/{employee_id}/pin-reset", response_model=LinkOut)
+async def pin_reset_link(employee_id: uuid.UUID, employees: EmployeesDep) -> LinkOut:
+    return LinkOut.of(await employees.pin_reset_link(employee_id))
+
+
 @router.post("/employees/{employee_id}/welcome", response_model=EmployeeOut)
 async def resend_welcome(employee_id: uuid.UUID, employees: EmployeesDep) -> EmployeeOut:
     return EmployeeOut.of(await employees.resend_welcome(employee_id))

@@ -252,10 +252,17 @@ class AttentionOut(BaseModel):
     messages: int
     documents: int
     inbox: int  # messages + documents
+    reimbursements: int = 0  # claims waiting for a decision; owners and admins only
 
     @classmethod
     def of(cls, a: Attention) -> "AttentionOut":
-        return cls(approvals=a.approvals, messages=a.messages, documents=a.documents, inbox=a.inbox)
+        return cls(
+            approvals=a.approvals,
+            messages=a.messages,
+            documents=a.documents,
+            inbox=a.inbox,
+            reimbursements=a.reimbursements,
+        )
 
 
 class OverviewOut(BaseModel):

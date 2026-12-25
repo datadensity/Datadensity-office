@@ -82,6 +82,7 @@ def test_provisioning_creates_folder_spreadsheet_and_all_tabs(client, google, go
         "BankTransactions",
         "BankAccounts",
         "Employees",
+        "Reimbursements",
         "Customers",
         "Vendors",
         "Documents",

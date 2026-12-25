@@ -33,6 +33,7 @@ from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.lines import ExpenseItem, InvoiceItem
 from app.models.messages import Message
+from app.models.reimbursements import Reimbursement
 from app.services.finance.context import FinanceContext
 from app.services.google_credential_service import GoogleCredentialService
 from app.services.organization_service import MANAGERS
@@ -254,5 +255,6 @@ class SpreadsheetService:
             bank_accounts=repo("BankAccounts", BankAccount),
             bank_transactions=repo("BankTransactions", BankTransaction),
             employees=repo("Employees", Employee),
+            reimbursements=repo("Reimbursements", Reimbursement),
             actor=actor,
         )

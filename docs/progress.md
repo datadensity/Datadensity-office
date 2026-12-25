@@ -2,7 +2,7 @@
 
 Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per phase:
 
-- **Built:** the code exists and passes the automated tests (375 backend tests on SQLite and Postgres, frontend typecheck, lint and build, CI on every push). The tests use fakes for Google, Claude, Slack, Meta and Xero.
+- **Built:** the code exists and passes the automated tests (382 backend tests on SQLite and Postgres, frontend typecheck, lint and build, CI on every push). The tests use fakes for Google, Claude, Slack, Meta and Xero.
 - **Tried by hand:** someone used it in a browser against the real services. Only this proves the real integrations work.
 
 | # | Phase | Built | Tried by hand |
@@ -20,7 +20,8 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 | 11 | Security and reliability | Yes | Restore: yes (by mistake; it kept every copy as designed). Back up now, integrity check, feedback: not yet |
 | 12 | Deployment | Yes: Render free + Supabase, image tested locally | Live on Render (z477) |
 | 13 | Banking part 1: bank and cash accounts (D-047) | Yes | No |
-| 14 | HR part 1: employees and onboarding (D-048) | Yes | No |
+| 14 | HR part 1: employees and onboarding (D-048) | Yes | Yes: an employee onboarded and the welcome email received (2026-12-25) |
+| 15 | HR part 2: employee portal and reimbursements (D-049) | Yes | Yes: a claim approved and paid, both emails received (2026-12-25) |
 
 ## Now
 
@@ -44,7 +45,8 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 11. **Security and reliability:** organisation guard, body and rate limits, headers, idle sessions, log redaction, spreadsheet backups and restore, daily integrity checks, housekeeping ([security.md](security.md), [operations.md](operations.md), D-034 to D-037).
 12. **Deployment:** one Render free container with the app and the API, Supabase Postgres, in-app feedback and operator commands (D-039, D-041, D-042).
 13. **Banking, part 1:** bank, cash, card and wallet accounts with opening balances; invoice payments and paid expenses land in an account; transfers and other entries; passbook with a running balance; void instead of delete; Copilot payments and balances (D-047). Part 2 (statement import and reconciliation) and part 3 (bank feeds) are next.
-14. **HR, part 1:** add an employee by name and role, a one-time 24-hour onboarding link, the employee's form (details, Aadhaar/PAN/photo uploads, policies, PIN), a welcome email from Gmail with the joining letter and E-ID card, the employee register in Sheets and documents in Drive (D-048). Next: H2 employee portal and reimbursements, H3 offboarding, H4 salary and TDS.
+14. **HR, part 1:** add an employee by name and role, a one-time 24-hour onboarding link, the employee's form (details, Aadhaar/PAN/photo uploads, policies, PIN), a welcome email from Gmail with the joining letter and E-ID card, the employee register in Sheets and documents in Drive (D-048).
+15. **HR, part 2:** the employee portal (code + PIN, lockout, PIN reset links, ID card and joining letter), expense claims with a receipt or a reason, approval that books an expense, payment from a bank or cash account, emails on each decision; sidebar grouped into Finance and HR (D-049). Next: H3 offboarding, H4 salary and TDS.
 
 ## Open
 
@@ -58,7 +60,7 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 - Invoice PDFs: no CGST/SGST/IGST split or HSN/SAC codes; Latin-script text only (no ₹ sign, no Devanagari) until a font is embedded.
 - Payments by instruction work in the Copilot (D-047); from email, Slack and WhatsApp messages, payment confirmations and credit notes still propose nothing.
 - Banking: no statement import or reconciliation yet (part 2), no live bank feeds (part 3). One currency per account; no cheque clearing dates.
-- HR: no employee portal yet (H2: the PIN is set but there is nowhere to sign in), no reimbursements, offboarding or payroll/TDS (H2–H4). The policies template is a starting point, not legal advice.
+- HR: no offboarding or payroll/TDS yet (H3, H4). Claims are in one currency, the organisation's; no claim advances or per-category limits. The policies template is a starting point, not legal advice.
 - Copilot conversations live in the browser tab only. Drafts can't be opened in the full form before saving.
 - Lists return everything (no pagination). Sheets read quota is the expected limit; add a short read cache if it is hit.
 - Xero: payments, credit notes, attachments and contact updates are not synced; edits after sending are not resent. TallyPrime later.
