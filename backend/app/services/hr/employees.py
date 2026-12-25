@@ -1,10 +1,11 @@
 """Employees for owners and admins (D-048): add, view, correct, new links,
-welcome emails, files and the HR settings. Members can't use any of it."""
+welcome emails, files, exits (D-050) and the HR settings. Members can't use
+any of it."""
 
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,10 +20,10 @@ from app.core.errors import (
 from app.db.base import utc_now
 from app.db.models import EmployeeAccess, Organization, User
 from app.documents.files import sniff_mime_type
-from app.hr import id_card, joining_letter, rules
+from app.hr import exits, id_card, joining_letter, relieving_letter, rules
 from app.hr.profile import HrProfile, hr_profile, policies_version
 from app.jobs.queue import JobQueue
-from app.models.employees import Employee, EmployeeStatus, WelcomeStatus
+from app.models.employees import Employee, EmployeeStatus, ExitReason, WelcomeStatus
 from app.services.finance.context import FinanceContext
 from app.services.hr.access import LINK_TTL, join_url, new_token, pin_reset_url, token_hash
 from app.services.hr.documents import (
@@ -30,14 +31,16 @@ from app.services.hr.documents import (
     card_details,
     legal_name,
     letter_details,
+    relieving_details,
     signatory,
 )
 from app.services.hr.files import FIELD, EmployeeFiles, FileKind
-from app.services.hr.inputs import EmployeeCreate, EmployeeUpdate
+from app.services.hr.inputs import EmployeeCreate, EmployeeUpdate, ExitInput
 
 logger = logging.getLogger(__name__)
 
 EMPLOYEE_WELCOME = "employee_welcome"
+EMPLOYEE_RELIEVING = "employee_relieving"
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
 
@@ -52,6 +55,7 @@ class EmployeeView:
     link_expired: bool  # INVITED and the last link ran out (or there is none)
     portal_ready: bool  # a PIN is set and access is on
     portal_locked_until: datetime | None = None  # too many wrong PINs (D-049)
+    portal_access_ends_at: datetime | None = None  # after an exit (D-050)
 
 
 @dataclass(frozen=True)
@@ -76,6 +80,25 @@ async def queue_welcome(queue: JobQueue, organization_id: uuid.UUID, employee_id
         {"employee_id": str(employee_id)},
         organization_id=organization_id,
         dedupe_key=welcome_job_key(employee_id),
+    )
+
+
+async def queue_relieving(
+    queue: JobQueue,
+    organization_id: uuid.UUID,
+    employee_id: uuid.UUID,
+    last_working_day,
+    *,
+    delay: timedelta | None = None,
+) -> None:
+    """The relieving job for this last working day. A changed day queues another;
+    the old one then finds a different day and does nothing."""
+    await queue.enqueue(
+        EMPLOYEE_RELIEVING,
+        {"employee_id": str(employee_id), "last_working_day": last_working_day.isoformat()},
+        organization_id=organization_id,
+        dedupe_key=f"employee-relieving:{employee_id}:{last_working_day.isoformat()}",
+        delay=delay if delay and delay > timedelta(0) else None,
     )
 
 
@@ -142,6 +165,7 @@ class EmployeeService:
                 designation=data.designation,
                 department=data.department,
                 joining_date=data.joining_date,
+                monthly_gross=data.monthly_gross,
                 source="manual",
             )
             # The sheet row first, then the link (database). Database writes held
@@ -191,8 +215,10 @@ class EmployeeService:
         self._require_manager()
         employee = await self._ctx.employees.get(self._org.id, employee_id)
         access = await self._access(employee_id)
-        if employee.status != EmployeeStatus.ACTIVE or access is None or not access.active:
+        if employee.status == EmployeeStatus.INVITED or access is None or not access.active:
             raise DomainValidationError("A PIN can be reset once the employee has onboarded.")
+        if access.access_ends_at and access.access_ends_at <= utc_now():
+            raise DomainValidationError("Their portal access has ended.")
         token = new_token()
         expires = utc_now() + LINK_TTL
         access.pin_reset_token_hash = token_hash(token)
@@ -217,6 +243,116 @@ class EmployeeService:
         await queue_welcome(self._queue, self._org.id, employee_id)
         return self._view(saved, await self._access(employee_id))
 
+    # --- Exits (D-050) -----------------------------------------------------------------
+
+    async def record_exit(self, employee_id: uuid.UUID, data: ExitInput) -> EmployeeView:
+        """Records (or changes) the last working day. The relieving job runs that
+        day at 18:00, local time; until then the employee is "leaving"."""
+        self._require_manager()
+        today = self._ctx.today()
+        resigned_on = data.resignation_date if data.reason == ExitReason.RESIGNED else None
+        async with self._ctx.lock(self._org.id):
+            current = await self._ctx.employees.get(self._org.id, employee_id)
+            self._check_version(current, data.version)
+            if current.status == EmployeeStatus.EXITED:
+                raise DomainValidationError("This employee has already left.")
+            if current.status != EmployeeStatus.ACTIVE:
+                raise DomainValidationError(
+                    "Only an employee who has completed onboarding can be offboarded."
+                )
+            problems = exits.exit_problems(
+                last_day=data.last_working_day,
+                resignation_date=resigned_on,
+                joined_on=current.joining_date,
+                today=today,
+            )
+            if problems:
+                raise DomainValidationError(
+                    "Some details need attention: " + "; ".join(problems.values()),
+                    details={"fields": problems},
+                )
+            saved = await self._ctx.employees.update(
+                current.model_copy(
+                    update={
+                        "exit_reason": data.reason,
+                        "resignation_date": resigned_on,
+                        "last_working_day": data.last_working_day,
+                        "exit_note": data.note,
+                        "exit_recorded_at": utc_now(),
+                        "relieving_status": None,
+                        "relieving_error": None,
+                    }
+                ),
+                expected_version=data.version,
+            )
+        # The job first: the queue writes in its own session, which an open write
+        # in ours would block on SQLite. Then the database after the sheet (see create).
+        when = exits.relieving_time(data.last_working_day, self._org.timezone)
+        await queue_relieving(
+            self._queue, self._org.id, employee_id, data.last_working_day, delay=when - utc_now()
+        )
+        access = await self._access(employee_id)
+        if access is not None:
+            access.access_ends_at = exits.access_ends_at(data.last_working_day, self._org.timezone)
+            await self._db.flush()
+        logger.info(
+            "employee exit recorded",
+            extra={"organization_id": str(self._org.id), "employee_id": str(employee_id)},
+        )
+        return self._view(saved, access)
+
+    async def cancel_exit(self, employee_id: uuid.UUID, *, version: int) -> EmployeeView:
+        """Only while they are still leaving: once the relieving job has run, they have left."""
+        self._require_manager()
+        async with self._ctx.lock(self._org.id):
+            current = await self._ctx.employees.get(self._org.id, employee_id)
+            self._check_version(current, version)
+            if current.status != EmployeeStatus.ACTIVE or current.last_working_day is None:
+                raise DomainValidationError("There is no exit in progress to cancel.")
+            saved = await self._ctx.employees.update(
+                current.model_copy(
+                    update={
+                        "exit_reason": None,
+                        "resignation_date": None,
+                        "last_working_day": None,
+                        "exit_note": None,
+                        "exit_recorded_at": None,
+                    }
+                ),
+                expected_version=version,
+            )
+        access = await self._access(employee_id)
+        if access is not None:
+            access.access_ends_at = None
+            await self._db.flush()
+        return self._view(saved, access)
+
+    async def resend_relieving(self, employee_id: uuid.UUID) -> EmployeeView:
+        self._require_manager()
+        async with self._ctx.lock(self._org.id):
+            current = await self._ctx.employees.get(self._org.id, employee_id)
+            if current.status != EmployeeStatus.EXITED or current.last_working_day is None:
+                raise DomainValidationError(
+                    "The relieving letter goes out on the last working day."
+                )
+            saved = await self._ctx.employees.update(
+                current.model_copy(
+                    update={"relieving_status": WelcomeStatus.PENDING, "relieving_error": None}
+                ),
+                expected_version=current.version,
+            )
+        await queue_relieving(self._queue, self._org.id, employee_id, current.last_working_day)
+        return self._view(saved, await self._access(employee_id))
+
+    async def relieving_letter(self, employee_id: uuid.UUID) -> bytes:
+        self._require_manager()
+        employee = await self._ctx.employees.get(self._org.id, employee_id)
+        if employee.exit_reason is None or employee.last_working_day is None:
+            raise DomainValidationError("Record the exit first.")
+        return relieving_letter.render(
+            relieving_details(self._org, employee, await self._owner_name())
+        )
+
     # --- Files ------------------------------------------------------------------------
 
     async def file(self, employee_id: uuid.UUID, kind: FileKind) -> tuple[bytes, str]:
@@ -238,7 +374,7 @@ class EmployeeService:
     async def joining_letter(self, employee_id: uuid.UUID) -> bytes:
         self._require_manager()
         employee = await self._ctx.employees.get(self._org.id, employee_id)
-        if employee.status != EmployeeStatus.ACTIVE:
+        if employee.status == EmployeeStatus.INVITED:
             raise DomainValidationError("The joining letter is ready once onboarding is complete.")
         issued = (employee.onboarded_at or utc_now()).date()
         details = letter_details(self._org, employee, await self._owner_name(), issued_on=issued)
@@ -262,6 +398,14 @@ class EmployeeService:
         return await hr_settings(self._db, self._org)
 
     # --- Helpers ----------------------------------------------------------------------
+
+    @staticmethod
+    def _check_version(current: Employee, version: int) -> None:
+        if current.version != version:
+            raise ConflictError(
+                "Someone changed this employee since you opened it. Reload and try again.",
+                details={"current_version": current.version},
+            )
 
     def _require_manager(self) -> None:
         if not self._ctx.is_manager:
@@ -341,6 +485,7 @@ class EmployeeService:
             portal_locked_until=access.locked_until
             if access and access.locked_until and access.locked_until > now
             else None,
+            portal_access_ends_at=access.access_ends_at if access else None,
         )
 
 

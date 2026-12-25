@@ -26,6 +26,8 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 - Employees sign in with their code and a 6-digit PIN (scrypt). Wrong code and wrong PIN answer alike and take the same time. 5 wrong PINs lock the code 15 minutes, 10 one hour, then a day per further 5; sign-in is also rate limited by IP.
 - The portal cookie `lp_portal` is separate from the app's session, lasts 12 hours, and is scoped to `/api/v1/portal`, so it can't reach any other API route. Tests check that a portal session gets 401 from the app API.
 - PIN reset links are one-time, 24 hours, stored as SHA-256, and replaced when a new one is made. Using one signs out every device.
+- After an exit (D-050) the portal is read-only, and it closes 90 days after the last working day (`employee_access.access_ends_at`): sign-in and existing sessions stop. The message saying so appears only after a correct PIN.
+- The monthly salary and the exit note are private fields: hidden in the sheet and written to the audit log as "(private)".
 - Employees see only their own claims and receipts (404 otherwise). Receipts are served with `no-store`, `nosniff` and `frame-ancestors` limited to the app.
 
 ### Organisation isolation and roles

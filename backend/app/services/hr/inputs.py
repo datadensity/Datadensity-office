@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
 from app.hr import rules
-from app.models.employees import Gender
+from app.models.employees import ExitReason, Gender
 from app.models.reimbursements import REIMBURSEMENT_CATEGORIES
 from app.services.finance.inputs import Email, InputModel
 
@@ -108,6 +108,9 @@ AccountNumber = Annotated[
 ]
 OptEmail = Annotated[Email | None, BeforeValidator(_blank_to_none)]
 
+MAX_MONTHLY_GROSS = 10_000_000  # 1 crore a month: anything above is a typo
+Salary = Annotated[Decimal, Field(gt=0, le=MAX_MONTHLY_GROSS, max_digits=10, decimal_places=2)]
+
 
 class EmployeeCreate(InputModel):
     """What a manager enters to start onboarding."""
@@ -116,6 +119,7 @@ class EmployeeCreate(InputModel):
     designation: ShortLine
     department: OptShort = None
     joining_date: date | None = None
+    monthly_gross: Salary  # D-050
 
 
 class _Bank(InputModel):
@@ -152,6 +156,7 @@ class EmployeeUpdate(_Bank):
     emergency_contact_phone: OptMobile = None
     pan: OptPan = None
     notes: Notes = None
+    monthly_gross: Salary | None = None
 
 
 class OnboardingForm(_Bank):
@@ -219,6 +224,20 @@ class ClaimInput(InputModel):
         BeforeValidator(_blank_to_none),
         AfterValidator(_optional(_block(500))),
     ] = None
+
+
+class ExitInput(InputModel):
+    """An owner or admin records that an employee is leaving (D-050)."""
+
+    version: int
+    reason: ExitReason
+    last_working_day: date
+    resignation_date: date | None = None  # used when the reason is RESIGNED
+    note: Notes = None
+
+
+class VersionInput(InputModel):
+    version: int
 
 
 class ApproveInput(InputModel):

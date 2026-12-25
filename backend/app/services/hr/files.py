@@ -34,6 +34,7 @@ class FileKind(StrEnum):
     PAN = "pan"
     ID_CARD = "id_card"
     JOINING_LETTER = "joining_letter"
+    RELIEVING_LETTER = "relieving_letter"
 
 
 # Which Employee field holds each kind's Drive file id.
@@ -44,7 +45,11 @@ FIELD: dict[FileKind, str] = {
     FileKind.PAN: "pan_file_id",
     FileKind.ID_CARD: "id_card_file_id",
     FileKind.JOINING_LETTER: "joining_letter_file_id",
+    FileKind.RELIEVING_LETTER: "relieving_letter_file_id",
 }
+
+# What the employee uploaded (shown as documents); the rest are drawn by LedgerPilot.
+UPLOADED = (FileKind.PHOTO, FileKind.AADHAAR_FRONT, FileKind.AADHAAR_BACK, FileKind.PAN)
 
 LABEL: dict[FileKind, str] = {
     FileKind.PHOTO: "Photo",
@@ -53,6 +58,7 @@ LABEL: dict[FileKind, str] = {
     FileKind.PAN: "PAN card",
     FileKind.ID_CARD: "E-ID card",
     FileKind.JOINING_LETTER: "Joining letter",
+    FileKind.RELIEVING_LETTER: "Relieving letter",
 }
 
 

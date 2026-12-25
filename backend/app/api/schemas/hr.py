@@ -6,11 +6,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.hr.exits import has_left, portal_last_day
 from app.hr.profile import HrProfile
-from app.models.employees import Employee, EmployeeStatus, Gender, WelcomeStatus
+from app.models.employees import Employee, EmployeeStatus, ExitReason, Gender, WelcomeStatus
 from app.models.reimbursements import ReimbursementStatus
 from app.services.hr.employees import EmployeeView, HrSettings, NewLink
-from app.services.hr.files import FIELD
+from app.services.hr.files import FIELD, UPLOADED
 from app.services.hr.inputs import EmployeeUpdate
 from app.services.hr.onboarding import OnboardingInfo
 from app.services.hr.reimbursements import ClaimView
@@ -29,6 +30,7 @@ class EmployeeOut(BaseModel):
     designation: str
     department: str | None
     joining_date: date | None
+    monthly_gross: Decimal | None
     email: str | None
     phone: str | None
     date_of_birth: date | None
@@ -45,7 +47,7 @@ class EmployeeOut(BaseModel):
     bank_account_name: str | None
     bank_account_number: str | None
     bank_ifsc: str | None
-    files: list[str]  # kinds that exist: photo, aadhaar_front, ...
+    files: list[str]  # uploaded kinds that exist: photo, aadhaar_front, aadhaar_back, pan
     onboarded_at: datetime | None
     policies_accepted_at: datetime | None
     policies_version: str | None
@@ -57,6 +59,16 @@ class EmployeeOut(BaseModel):
     link_expired: bool
     portal_ready: bool
     portal_locked_until: datetime | None
+    exit_reason: ExitReason | None
+    resignation_date: date | None
+    last_working_day: date | None
+    exit_note: str | None
+    exit_recorded_at: datetime | None
+    exited_at: datetime | None
+    relieving_status: WelcomeStatus | None
+    relieving_sent_at: datetime | None
+    relieving_error: str | None
+    portal_access_ends_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -66,11 +78,12 @@ class EmployeeOut(BaseModel):
         data = e.model_dump()
         return cls(
             **{k: data[k] for k in cls.model_fields if k in data},
-            files=[kind.value for kind, field in FIELD.items() if getattr(e, field)],
+            files=[kind.value for kind in UPLOADED if getattr(e, FIELD[kind])],
             link_expires_at=v.link_expires_at,
             link_expired=v.link_expired,
             portal_ready=v.portal_ready,
             portal_locked_until=v.portal_locked_until,
+            portal_access_ends_at=v.portal_access_ends_at,
         )
 
 
@@ -166,10 +179,16 @@ class PortalMeOut(BaseModel):
     phone: str | None
     bank_account_last4: str | None  # where reimbursements are paid
     currency: str
+    monthly_gross: Decimal | None  # D-050
+    last_working_day: date | None  # set once an exit is recorded
+    has_left: bool  # past the last working day: the portal is read-only
+    portal_until: date | None  # the last day they can sign in, after an exit
+    has_relieving_letter: bool
 
     @classmethod
-    def of(cls, organization: str, e: Employee, currency: str) -> "PortalMeOut":
+    def of(cls, organization: str, e: Employee, currency: str, today: date) -> "PortalMeOut":
         account = e.bank_account_number
+        left = e.status == EmployeeStatus.EXITED or has_left(e.last_working_day, today)
         return cls(
             organization=organization,
             employee_code=e.employee_code,
@@ -181,6 +200,11 @@ class PortalMeOut(BaseModel):
             phone=e.phone,
             bank_account_last4=account[-4:] if account else None,
             currency=currency,
+            monthly_gross=e.monthly_gross,
+            last_working_day=e.last_working_day,
+            has_left=left,
+            portal_until=portal_last_day(e.last_working_day) if e.last_working_day else None,
+            has_relieving_letter=left and e.exit_reason is not None,
         )
 
 

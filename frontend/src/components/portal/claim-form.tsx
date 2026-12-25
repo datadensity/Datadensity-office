@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { CLAIM_CATEGORIES, hrFieldErrors } from "@/lib/api/hr";
@@ -84,6 +85,20 @@ export function ClaimForm({ me }: { me: PortalMe }) {
     } finally {
       setPending(false);
     }
+  }
+
+  if (me.has_left) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Link href="/portal" className="text-[12px] text-muted hover:text-fg">
+          ← Back
+        </Link>
+        <Alert>
+          Your last working day has passed, so new claims can’t be made here. Contact HR for
+          anything still to be claimed.
+        </Alert>
+      </div>
+    );
   }
 
   return (

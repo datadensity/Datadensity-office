@@ -43,31 +43,34 @@ export function PeopleView() {
           </tr>
         </thead>
         <tbody>
-          {employees.data.map((e) => (
-            <Tr key={e.id}>
-              <Td className="font-mono text-[12px] text-accent">
-                <Link href={`/people/${e.id}`} className="hover:underline">
-                  {e.employee_code}
-                </Link>
-              </Td>
-              <Td>
-                <Link href={`/people/${e.id}`} className="text-fg hover:text-accent">
-                  {e.name}
-                </Link>
-              </Td>
-              <Td className="text-muted">
-                {e.designation}
-                {e.department && <span className="text-faint"> · {e.department}</span>}
-              </Td>
-              <Td className="text-muted">{e.joining_date ? formatDate(e.joining_date) : "—"}</Td>
-              <Td>
-                <span className="flex items-center gap-3">
-                  <EmployeeStatus employee={e} />
-                  <StatusNote employee={e} />
-                </span>
-              </Td>
-            </Tr>
-          ))}
+          {/* People who have left go to the bottom. */}
+          {[...employees.data]
+            .sort((a, b) => Number(a.status === "EXITED") - Number(b.status === "EXITED"))
+            .map((e) => (
+              <Tr key={e.id}>
+                <Td className="font-mono text-[12px] text-accent">
+                  <Link href={`/people/${e.id}`} className="hover:underline">
+                    {e.employee_code}
+                  </Link>
+                </Td>
+                <Td>
+                  <Link href={`/people/${e.id}`} className="text-fg hover:text-accent">
+                    {e.name}
+                  </Link>
+                </Td>
+                <Td className="text-muted">
+                  {e.designation}
+                  {e.department && <span className="text-faint"> · {e.department}</span>}
+                </Td>
+                <Td className="text-muted">{e.joining_date ? formatDate(e.joining_date) : "—"}</Td>
+                <Td>
+                  <span className="flex items-center gap-3">
+                    <EmployeeStatus employee={e} />
+                    <StatusNote employee={e} />
+                  </span>
+                </Td>
+              </Tr>
+            ))}
         </tbody>
       </Table>
     </div>
@@ -77,6 +80,17 @@ export function PeopleView() {
 function StatusNote({ employee: e }: { employee: Employee }) {
   if (e.status === "INVITED" && e.link_expires_at) {
     return <span className="text-[12px] text-faint">until {formatDateTime(e.link_expires_at)}</span>;
+  }
+  if (e.status === "EXITED" && e.relieving_status === "FAILED") {
+    return <span className="text-[12px] text-negative">Relieving letter not sent</span>;
+  }
+  if (e.last_working_day) {
+    const verb = e.status === "EXITED" ? "left" : "last day";
+    return (
+      <span className="text-[12px] text-faint">
+        {verb} {formatDate(e.last_working_day)}
+      </span>
+    );
   }
   if (e.status === "ACTIVE" && e.welcome_status === "FAILED") {
     return <span className="text-[12px] text-negative">Welcome email not sent</span>;

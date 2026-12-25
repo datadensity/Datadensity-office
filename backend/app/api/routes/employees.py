@@ -1,4 +1,4 @@
-"""Employees, for owners and admins (D-048).
+"""Employees, for owners and admins (D-048), with exits (D-050).
 
 GET   /organizations/{id}/employees
 POST  /organizations/{id}/employees                       Idempotency-Key → employee + link
@@ -9,6 +9,10 @@ POST  /organizations/{id}/employees/{eid}/welcome         send the welcome email
 GET   /organizations/{id}/employees/{eid}/files/{kind}    photo | aadhaar_front | aadhaar_back | pan
 GET   /organizations/{id}/employees/{eid}/id-card         PNG
 GET   /organizations/{id}/employees/{eid}/joining-letter  PDF
+POST  /organizations/{id}/employees/{eid}/exit            record or change an exit
+POST  /organizations/{id}/employees/{eid}/exit/cancel     while they are still leaving
+POST  /organizations/{id}/employees/{eid}/relieving       send the relieving letter again
+GET   /organizations/{id}/employees/{eid}/relieving-letter  PDF
 GET   /organizations/{id}/hr/settings
 PUT   /organizations/{id}/hr/settings
 """
@@ -38,8 +42,8 @@ from app.core.config import Settings
 from app.core.errors import NotFoundError
 from app.hr.profile import HrProfile
 from app.services.hr.employees import EmployeeService
-from app.services.hr.files import EmployeeFiles, FileKind
-from app.services.hr.inputs import EmployeeCreate, EmployeeUpdate
+from app.services.hr.files import UPLOADED, EmployeeFiles, FileKind
+from app.services.hr.inputs import EmployeeCreate, EmployeeUpdate, ExitInput, VersionInput
 
 router = APIRouter(prefix="/organizations/{organization_id}", tags=["hr"])
 
@@ -52,9 +56,6 @@ def _private(settings: Settings) -> dict[str, str]:
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "frame-ancestors " + " ".join(settings.cors_origins),
     }
-
-
-UPLOADED = (FileKind.PHOTO, FileKind.AADHAAR_FRONT, FileKind.AADHAAR_BACK, FileKind.PAN)
 
 
 async def get_employees(
@@ -165,6 +166,40 @@ async def joining_letter(employee_id: uuid.UUID, employees: EmployeesDep) -> Res
     name = quote(f"Joining letter {view.employee.employee_code}.pdf")
     return Response(
         await employees.joining_letter(employee_id),
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f"attachment; filename*=UTF-8''{name}",
+        },
+    )
+
+
+@router.post("/employees/{employee_id}/exit", response_model=EmployeeOut)
+async def record_exit(
+    employee_id: uuid.UUID, body: ExitInput, employees: EmployeesDep
+) -> EmployeeOut:
+    return EmployeeOut.of(await employees.record_exit(employee_id, body))
+
+
+@router.post("/employees/{employee_id}/exit/cancel", response_model=EmployeeOut)
+async def cancel_exit(
+    employee_id: uuid.UUID, body: VersionInput, employees: EmployeesDep
+) -> EmployeeOut:
+    return EmployeeOut.of(await employees.cancel_exit(employee_id, version=body.version))
+
+
+@router.post("/employees/{employee_id}/relieving", response_model=EmployeeOut)
+async def resend_relieving(employee_id: uuid.UUID, employees: EmployeesDep) -> EmployeeOut:
+    return EmployeeOut.of(await employees.resend_relieving(employee_id))
+
+
+@router.get("/employees/{employee_id}/relieving-letter")
+async def relieving_letter(employee_id: uuid.UUID, employees: EmployeesDep) -> Response:
+    view = await employees.get(employee_id)
+    name = quote(f"Relieving letter {view.employee.employee_code}.pdf")
+    return Response(
+        await employees.relieving_letter(employee_id),
         media_type="application/pdf",
         headers={
             "Cache-Control": "no-store",

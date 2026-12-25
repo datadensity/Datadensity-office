@@ -167,6 +167,7 @@ def test_onboarding_from_link_to_welcome_email(client, google, google_apis, org,
             "designation": "Accountant",
             "department": "Finance",
             "joining_date": "2027-01-04",
+            "monthly_gross": "45000",
         },
         headers={"Idempotency-Key": "emp-1"},
     )
@@ -250,7 +251,8 @@ def test_onboarding_from_link_to_welcome_email(client, google, google_apis, org,
     sign_in(client, google)
     viewed = client.get(f"{base}/employees/{employee['id']}").json()
     assert viewed["welcome_status"] == "SENT" and viewed["portal_ready"] is True
-    assert set(viewed["files"]) >= {"photo", "aadhaar_front", "aadhaar_back", "pan", "id_card"}
+    # Only what the employee uploaded; the card and letter are downloads of their own.
+    assert set(viewed["files"]) == {"photo", "aadhaar_front", "aadhaar_back", "pan"}
     assert viewed["policies_accepted_at"] and viewed["policies_version"] == info["policies_version"]
 
     photo = client.get(f"{base}/employees/{employee['id']}/files/photo")
@@ -305,7 +307,10 @@ def test_without_send_permission_the_welcome_waits_for_a_resend(
         await session.commit()
 
     db(read_only)
-    made = client.post(f"{base}/employees", json={"name": "Asha Rao", "designation": "Designer"})
+    made = client.post(
+        f"{base}/employees",
+        json={"name": "Asha Rao", "designation": "Designer", "monthly_gross": "30000"},
+    )
     eid, token = made.json()["employee"]["id"], token_of(made.json()["link"]["url"])
     client.cookies.clear()
     version = client.get(f"{API}/join/{token}").json()["policies_version"]
@@ -317,7 +322,8 @@ def test_without_send_permission_the_welcome_waits_for_a_resend(
     viewed = client.get(f"{base}/employees/{eid}").json()
     assert viewed["status"] == "ACTIVE" and viewed["welcome_status"] == "FAILED"
     assert "Reconnect Gmail" in viewed["welcome_error"]
-    assert "id_card" in viewed["files"]  # the card is ready to download anyway
+    card = client.get(f"{base}/employees/{eid}/id-card")
+    assert card.status_code == 200  # the card is ready to download anyway
 
     connect_gmail(client, google, org)  # reconnect with sending allowed
     assert client.post(f"{base}/employees/{eid}/welcome").json()["welcome_status"] == "PENDING"
@@ -327,7 +333,10 @@ def test_without_send_permission_the_welcome_waits_for_a_resend(
 
 
 def test_links_expire_are_replaced_and_cant_be_guessed(client, google, org, base, db):
-    made = client.post(f"{base}/employees", json={"name": "Kiran", "designation": "Driver"})
+    made = client.post(
+        f"{base}/employees",
+        json={"name": "Kiran", "designation": "Driver", "monthly_gross": "30000"},
+    )
     eid, first = made.json()["employee"]["id"], token_of(made.json()["link"]["url"])
 
     # A new link replaces the old one.
@@ -359,7 +368,10 @@ def test_links_expire_are_replaced_and_cant_be_guessed(client, google, org, base
 
 
 def test_changed_policies_must_be_read_again(client, google, org, base):
-    made = client.post(f"{base}/employees", json={"name": "Meera", "designation": "Analyst"})
+    made = client.post(
+        f"{base}/employees",
+        json={"name": "Meera", "designation": "Analyst", "monthly_gross": "30000"},
+    )
     token = token_of(made.json()["link"]["url"])
     old = client.get(f"{base}/hr/settings").json()["policies_version"]
     saved = client.put(
@@ -385,7 +397,9 @@ def test_changed_policies_must_be_read_again(client, google, org, base):
 
 
 def test_members_cant_see_employees(client, google, org, base):
-    client.post(f"{base}/employees", json={"name": "Raj", "designation": "Sales"})
+    client.post(
+        f"{base}/employees", json={"name": "Raj", "designation": "Sales", "monthly_gross": "30000"}
+    )
     assert client.post(f"{base}/invitations", json={"email": "bob@example.com"}).status_code == 201
     sign_in(client, google, sub="sub-bob", email="bob@example.com")
     assert client.get(f"{base}/employees").status_code == 403
@@ -393,7 +407,9 @@ def test_members_cant_see_employees(client, google, org, base):
     sign_in(client, google)
     assert len(client.get(f"{base}/employees").json()) == 1
     # Codes are per organisation and never reused.
-    second = client.post(f"{base}/employees", json={"name": "Sam", "designation": "Sales"})
+    second = client.post(
+        f"{base}/employees", json={"name": "Sam", "designation": "Sales", "monthly_gross": "30000"}
+    )
     assert second.json()["employee"]["employee_code"] == "ACM-0002"
 
 
@@ -408,7 +424,7 @@ def _editable(e: dict) -> dict:
         "name designation department joining_date email phone date_of_birth gender blood_group "
         "father_or_spouse_name current_address permanent_address emergency_contact_name "
         "emergency_contact_relation emergency_contact_phone pan bank_account_name "
-        "bank_account_number bank_ifsc notes"
+        "bank_account_number bank_ifsc notes monthly_gross"
     ).split()
     return {k: e[k] for k in keys}
 

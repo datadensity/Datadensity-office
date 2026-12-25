@@ -18,6 +18,15 @@ export interface PortalMe {
   /** Where reimbursements are paid. */
   bank_account_last4: string | null;
   currency: string;
+  /** Set by HR (D-050). */
+  monthly_gross: string | null;
+  /** Set once an exit is recorded. */
+  last_working_day: string | null;
+  /** Past the last working day: the portal is read-only. */
+  has_left: boolean;
+  /** The last day they can sign in, after an exit. */
+  portal_until: string | null;
+  has_relieving_letter: boolean;
 }
 
 export interface ClaimInput {
@@ -46,6 +55,7 @@ export const portalApi = {
   idCardUrl: (download = false) =>
     apiUrl(`${P}/id-card`, download ? { download: "true" } : undefined),
   joiningLetterUrl: () => apiUrl(`${P}/joining-letter`),
+  relievingLetterUrl: () => apiUrl(`${P}/relieving-letter`),
 
   claims: () => apiFetch<Claim[]>(`${P}/reimbursements`),
   claim: (input: ClaimInput, receipt: File | null, key: string) => {

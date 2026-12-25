@@ -46,10 +46,11 @@ from app.services.documents.service import PROCESS_DOCUMENT
 from app.services.documents.store import DriveDocumentStore
 from app.services.google_credential_service import GoogleCredentialService
 from app.services.hr.claim_notice import ReimbursementNoticeJob
-from app.services.hr.employees import EMPLOYEE_WELCOME
+from app.services.hr.employees import EMPLOYEE_RELIEVING, EMPLOYEE_WELCOME
 from app.services.hr.files import EmployeeFiles
 from app.services.hr.handle import HrHandle, HrUnavailable
 from app.services.hr.reimbursements import REIMBURSEMENT_NOTICE
+from app.services.hr.relieving import EmployeeRelievingJob
 from app.services.hr.welcome import EmployeeWelcomeJob
 from app.services.maintenance.backups import BackupService
 from app.services.maintenance.drive_events import ARRANGE_DRIVE, queue_arrange
@@ -209,6 +210,9 @@ class Runtime:
                     self.open_hr, self.workspace.api, frontend_url=frontend
                 ),
                 REIMBURSEMENT_NOTICE: ReimbursementNoticeJob(
+                    self.open_hr, self.workspace.api, frontend_url=frontend
+                ),
+                EMPLOYEE_RELIEVING: EmployeeRelievingJob(
                     self.open_hr, self.workspace.api, frontend_url=frontend
                 ),
                 ACCOUNTING_SYNC: AccountingSyncJob(

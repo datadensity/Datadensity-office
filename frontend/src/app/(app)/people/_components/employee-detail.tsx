@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiErrorAlert } from "@/components/finance/api-error-alert";
 import { EmployeeStatus } from "@/components/hr/employee-status";
+import { ExitPanel, portalLastDay } from "@/components/hr/exit-panel";
 import { LinkCard } from "@/components/hr/link-card";
 import { useOrganization } from "@/components/session/session-provider";
 import { Alert } from "@/components/ui/alert";
@@ -22,6 +23,7 @@ import {
   type OnboardingLink,
 } from "@/lib/api/hr";
 import { formatDate, formatDateTime } from "@/lib/locale";
+import { formatMoney } from "@/lib/money";
 import { useResource } from "@/lib/use-resource";
 
 export function EmployeeDetail({ id }: { id: string }) {
@@ -31,7 +33,8 @@ export function EmployeeDetail({ id }: { id: string }) {
   const [resetLink, setResetLink] = useState<OnboardingLink | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
-  const sending = employee.data?.welcome_status === "PENDING";
+  const sending =
+    employee.data?.welcome_status === "PENDING" || employee.data?.relieving_status === "PENDING";
   const reload = employee.reload;
 
   // The welcome email goes out in the background: look again until it settles.
@@ -47,6 +50,7 @@ export function EmployeeDetail({ id }: { id: string }) {
   }
   const e = employee.data;
   const active = e.status === "ACTIVE";
+  const onboarded = e.status !== "INVITED"; // active, leaving or left
 
   async function run(write: () => Promise<unknown>) {
     setPending(true);
@@ -83,8 +87,8 @@ export function EmployeeDetail({ id }: { id: string }) {
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
-          {active ? (
-            <Details employee={e} />
+          {onboarded ? (
+            <Details employee={e} currency={org.base_currency} />
           ) : (
             <Panel title="Onboarding">
               <div className="flex flex-col gap-5">
@@ -133,10 +137,15 @@ export function EmployeeDetail({ id }: { id: string }) {
                 {e.policies_accepted_at &&
                   `Accepted ${formatDateTime(e.policies_accepted_at)} · v${e.policies_version}`}
               </Row>
+              {e.status === "EXITED" && (
+                <Row label="Left">{e.last_working_day && formatDate(e.last_working_day)}</Row>
+              )}
             </dl>
           </Panel>
 
-          {active && (
+          {onboarded && <ExitPanel employee={e} onChanged={employee.set} />}
+
+          {onboarded && (
             <Panel title="E-ID card">
               <div className="flex flex-col gap-4">
                 {/* eslint-disable-next-line @next/next/no-img-element -- drawn by our API, sent with the session cookie */}
@@ -160,7 +169,7 @@ export function EmployeeDetail({ id }: { id: string }) {
             </Panel>
           )}
 
-          {active && (
+          {onboarded && (
             <Panel title="Employee portal">
               <div className="flex flex-col gap-4 text-[13px]">
                 {e.portal_locked_until ? (
@@ -170,9 +179,11 @@ export function EmployeeDetail({ id }: { id: string }) {
                   </Alert>
                 ) : (
                   <p className="text-muted">
-                    {e.portal_ready
-                      ? `Signs in with ${e.employee_code} and their PIN to claim expenses and download their documents.`
-                      : "No PIN yet."}
+                    {!e.portal_ready
+                      ? "No PIN yet."
+                      : e.status === "EXITED"
+                        ? `Can sign in with ${e.employee_code}, read-only, until ${formatDate(portalLastDay(e.last_working_day!))}: documents and claims, no new claims.`
+                        : `Signs in with ${e.employee_code} and their PIN to claim expenses and download their documents.`}
                   </p>
                 )}
                 <div>
@@ -228,7 +239,7 @@ export function EmployeeDetail({ id }: { id: string }) {
   );
 }
 
-function Details({ employee: e }: { employee: Employee }) {
+function Details({ employee: e, currency }: { employee: Employee; currency: string }) {
   const gender = GENDERS.find((g) => g.value === e.gender)?.label;
   return (
     <Panel title="Details">
@@ -253,6 +264,14 @@ function Details({ employee: e }: { employee: Employee }) {
             )}
           </Row>
           <Row label="Mobile">{e.emergency_contact_phone}</Row>
+        </Group>
+        <Group title="Salary">
+          <Row label="Monthly gross">
+            {e.monthly_gross ? formatMoney(e.monthly_gross, currency) : "Not set: add it in Edit"}
+          </Row>
+          <Row label="Yearly">
+            {e.monthly_gross && formatMoney((Number(e.monthly_gross) * 12).toFixed(2), currency)}
+          </Row>
         </Group>
         <Group title="Identity and bank">
           <Row label="PAN">{e.pan}</Row>

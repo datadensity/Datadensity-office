@@ -1,38 +1,40 @@
-"""The joining letter sent with the welcome email (D-048): a one or two page PDF
-on the organisation's letterhead, with the policies the employee accepted as an
-annexure. Helvetica, like invoices (Latin script only; see progress.md)."""
+"""The joining letter sent with the welcome email (D-048): a PDF on the
+organisation's letterhead, with the policies the employee accepted as
+Annexure A and, when a salary is set, the salary as Annexure B (D-050)."""
 
 import io
 from dataclasses import dataclass
 from datetime import date, datetime
-from xml.sax.saxutils import escape
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import (
-    HRFlowable,
-    KeepTogether,
-    PageBreak,
-    Paragraph,
-    SimpleDocTemplate,
-    Spacer,
-)
+from reportlab.platypus import KeepTogether, PageBreak, SimpleDocTemplate, Spacer, Table, TableStyle
 
-FONT, BOLD = "Helvetica", "Helvetica-Bold"
-INK, MUTED, ORANGE = HexColor("#1a1a1a"), HexColor("#5c5c5c"), HexColor("#e8590c")
-MARGIN = 20 * mm
+from app.hr.letters import (
+    BODY,
+    BOLD,
+    FONT,
+    HEAD,
+    INK,
+    LINE,
+    MARGIN,
+    MUTED,
+    SMALL,
+    STRONG,
+    TITLE,
+    Letterhead,
+    letterhead,
+    long_date,
+    money,
+    p,
+    signature,
+)
 
 
 @dataclass(frozen=True)
-class LetterDetails:
-    organization: str  # legal name
-    address: str | None
-    gstin: str | None
-    email: str | None
-    phone: str | None
+class LetterDetails(Letterhead):
     employee_name: str
     employee_address: str | None
     designation: str
@@ -46,44 +48,8 @@ class LetterDetails:
     policies_accepted_at: datetime | None
     policies_version: str | None
     timezone: str = "UTC"  # the organisation's, for the acceptance time
-
-
-def _style(name: str, size: float = 10, bold: bool = False, color=INK, leading=None, **kw):
-    return ParagraphStyle(
-        name,
-        fontName=BOLD if bold else FONT,
-        fontSize=size,
-        leading=leading or size * 1.45,
-        textColor=color,
-        **kw,
-    )
-
-
-BODY = _style("body", 10.5, spaceAfter=8)
-SMALL = _style("small", 8.5, color=MUTED)
-ORG = _style("org", 16, bold=True, leading=20)
-TITLE = _style("title", 13, bold=True, spaceBefore=6, spaceAfter=10)
-HEAD = _style("head", 10.5, bold=True, spaceBefore=6, spaceAfter=2)
-
-
-def _p(text: str, style: ParagraphStyle) -> Paragraph:
-    return Paragraph(escape(text).replace("\n", "<br/>"), style)
-
-
-def _date(d: date | None) -> str:
-    return d.strftime("%d %B %Y") if d else "the date agreed with you"
-
-
-def _letterhead(d: LetterDetails) -> list:
-    contact = " · ".join(x for x in (d.phone, d.email) if x)
-    out = [_p(d.organization, ORG)]
-    if d.address:
-        out.append(_p(d.address, SMALL))
-    extra = " · ".join(x for x in (f"GSTIN {d.gstin}" if d.gstin else None, contact or None) if x)
-    if extra:
-        out.append(_p(extra, SMALL))
-    out += [Spacer(1, 4), HRFlowable(width="100%", thickness=2, color=ORANGE), Spacer(1, 12)]
-    return out
+    monthly_gross: Decimal | None = None
+    currency: str = "INR"
 
 
 def _policies(text: str) -> list:
@@ -92,10 +58,47 @@ def _policies(text: str) -> list:
     for block in [b.strip() for b in text.strip().split("\n\n") if b.strip()]:
         first, _, rest = block.partition("\n")
         if rest and len(first) <= 80:
-            out.append(KeepTogether([_p(first, HEAD), _p(rest, BODY)]))
+            out.append(KeepTogether([p(first, HEAD), p(rest, BODY)]))
         else:
-            out.append(_p(block, BODY))
+            out.append(p(block, BODY))
     return out
+
+
+def _salary(d: LetterDetails, gross: Decimal) -> list:
+    rows = [
+        ["Monthly gross salary", money(gross, d.currency)],
+        ["Annual gross salary (12 months)", money(gross * 12, d.currency)],
+    ]
+    table = Table(rows, colWidths=[95 * mm, 70 * mm], hAlign="LEFT")
+    table.setStyle(
+        TableStyle(
+            [
+                ("FONT", (0, 0), (0, -1), FONT, 10.5),
+                ("FONT", (1, 0), (1, -1), BOLD, 10.5),
+                ("TEXTCOLOR", (0, 0), (0, -1), MUTED),
+                ("TEXTCOLOR", (1, 0), (1, -1), INK),
+                ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+                ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE),
+                ("TOPPADDING", (0, 0), (-1, -1), 7),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ]
+        )
+    )
+    return [
+        p("Annexure B: Salary", TITLE),
+        p(f"{d.employee_name} · {d.employee_code} · {d.designation}", SMALL),
+        Spacer(1, 10),
+        table,
+        Spacer(1, 12),
+        p(
+            "The salary is paid monthly, at the end of each month, to your bank account on "
+            "record. Income tax (TDS), provident fund, professional tax and other deductions "
+            "required by law are made from it where they apply. Please keep your salary "
+            "details confidential.",
+            BODY,
+        ),
+    ]
 
 
 def render(d: LetterDetails) -> bytes:
@@ -112,55 +115,49 @@ def render(d: LetterDetails) -> bytes:
     )
     first_name = d.employee_name.split()[0] if d.employee_name.split() else d.employee_name
     role = d.designation + (f", {d.department}" if d.department else "")
-    s: list = _letterhead(d)
-    s += [_p(f"Date: {_date(d.issued_on)}", BODY), _p(d.employee_name, _style("to", 10.5, True))]
+    pay = (
+        "Your salary is set out in Annexure B. Other terms are as communicated to you separately."
+        if d.monthly_gross
+        else "Your remuneration and other terms are as communicated to you separately."
+    )
+    s: list = letterhead(d)
+    s += [p(f"Date: {long_date(d.issued_on)}", BODY), p(d.employee_name, STRONG)]
     if d.employee_address:
-        s.append(_p(d.employee_address, BODY))
+        s.append(p(d.employee_address, BODY))
     s += [
         Spacer(1, 6),
-        _p("Joining letter", TITLE),
-        _p(f"Dear {first_name},", BODY),
-        _p(
+        p("Joining letter", TITLE),
+        p(f"Dear {first_name},", BODY),
+        p(
             f"We are pleased to welcome you to {d.organization} as {role}. "
-            f"This letter confirms your joining with effect from {_date(d.joining_date)}.",
+            f"This letter confirms your joining with effect from {long_date(d.joining_date)}.",
             BODY,
         ),
-        _p(
+        p(
             f"Your employee code is {d.employee_code}. Please quote it in all correspondence "
             "with the company, and use it with your PIN to sign in to the employee portal.",
             BODY,
         ),
-        _p(
+        p(
             "Your employment is governed by the company's policies, which you read and accepted "
             "when you completed your onboarding. A copy is attached to this letter as Annexure A. "
-            "Your remuneration and other terms are as communicated to you separately.",
+            + pay,
             BODY,
         ),
-        _p(
-            "We look forward to working with you and wish you a rewarding career with us.",
-            BODY,
-        ),
-        Spacer(1, 14),
-        _p(f"For {d.organization}", BODY),
-        Spacer(1, 22),
-        _p(d.signatory_name, _style("sig", 10.5, True)),
-        _p(d.signatory_title, BODY),
-        Spacer(1, 16),
-        _p(
-            "This letter was issued electronically by LedgerPilot on behalf of the company "
-            "and is valid without a physical signature.",
-            SMALL,
-        ),
+        p("We look forward to working with you and wish you a rewarding career with us.", BODY),
+        *signature(d.organization, d.signatory_name, d.signatory_title),
         PageBreak(),
-        *_letterhead(d),
-        _p("Annexure A: Company policies", TITLE),
+        *letterhead(d),
+        p("Annexure A: Company policies", TITLE),
     ]
     if d.policies_accepted_at:
         local = d.policies_accepted_at.astimezone(ZoneInfo(d.timezone))
         stamp = local.strftime("%d %B %Y, %H:%M ") + (local.tzname() or d.timezone)
         version = f" (version {d.policies_version})" if d.policies_version else ""
-        s.append(_p(f"Accepted by {d.employee_name} on {stamp}{version}.", SMALL))
+        s.append(p(f"Accepted by {d.employee_name} on {stamp}{version}.", SMALL))
         s.append(Spacer(1, 8))
     s += _policies(d.policies)
+    if d.monthly_gross:
+        s += [PageBreak(), *letterhead(d), *_salary(d, d.monthly_gross)]
     doc.build(s)
     return buf.getvalue()

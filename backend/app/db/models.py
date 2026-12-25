@@ -447,6 +447,9 @@ class EmployeeAccess(Base):
     # A manager's PIN reset link (D-049), SHA-256 like the onboarding link.
     pin_reset_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     pin_reset_expires_at: Mapped[datetime | None]
+    # Set when an exit is recorded (D-050): 90 days after the last working day.
+    # Sign-in and sessions stop at this moment.
+    access_ends_at: Mapped[datetime | None]
     active: Mapped[bool] = mapped_column(default=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")

@@ -7,7 +7,16 @@
 import { ApiError, apiFetch, apiUrl } from "./client";
 import { fieldErrors } from "./errors";
 
-export type EmployeeStatus = "INVITED" | "ACTIVE";
+export type EmployeeStatus = "INVITED" | "ACTIVE" | "EXITED";
+export type ExitReason = "RESIGNED" | "TERMINATED" | "CONTRACT_ENDED" | "RETIRED" | "OTHER";
+
+export const EXIT_REASONS: readonly { value: ExitReason; label: string }[] = [
+  { value: "RESIGNED", label: "Resigned" },
+  { value: "TERMINATED", label: "Let go by the company" },
+  { value: "CONTRACT_ENDED", label: "Contract ended" },
+  { value: "RETIRED", label: "Retired" },
+  { value: "OTHER", label: "Other" },
+];
 export type Gender = "FEMALE" | "MALE" | "OTHER";
 export type WelcomeStatus = "PENDING" | "SENT" | "FAILED";
 export type FileKind = "photo" | "aadhaar_front" | "aadhaar_back" | "pan";
@@ -36,6 +45,8 @@ export interface Employee {
   designation: string;
   department: string | null;
   joining_date: string | null;
+  /** Set by owners and admins (D-050). */
+  monthly_gross: string | null;
   email: string | null;
   phone: string | null;
   date_of_birth: string | null;
@@ -68,6 +79,17 @@ export interface Employee {
   portal_ready: boolean;
   /** Too many wrong PINs: a PIN reset link unlocks it. */
   portal_locked_until: string | null;
+  // Offboarding (D-050): "leaving" while ACTIVE with a last working day.
+  exit_reason: ExitReason | null;
+  resignation_date: string | null;
+  last_working_day: string | null;
+  exit_note: string | null;
+  exit_recorded_at: string | null;
+  exited_at: string | null;
+  relieving_status: WelcomeStatus | null;
+  relieving_sent_at: string | null;
+  relieving_error: string | null;
+  portal_access_ends_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -82,6 +104,15 @@ export interface EmployeeCreateInput {
   designation: string;
   department?: string;
   joining_date?: string;
+  monthly_gross?: string;
+}
+
+export interface ExitInput {
+  version: number;
+  reason: ExitReason;
+  last_working_day: string;
+  resignation_date?: string;
+  note?: string;
 }
 
 /** Everything a manager may correct. Empty strings clear a field. */
@@ -151,6 +182,19 @@ export const hrApi = {
   idCardUrl: (orgId: string, id: string, download = false) =>
     apiUrl(`${employee(orgId, id)}/id-card`, download ? { download: "true" } : undefined),
   joiningLetterUrl: (orgId: string, id: string) => apiUrl(`${employee(orgId, id)}/joining-letter`),
+
+  // Offboarding (D-050)
+  recordExit: (orgId: string, id: string, input: ExitInput) =>
+    apiFetch<Employee>(`${employee(orgId, id)}/exit`, { method: "POST", json: input }),
+  cancelExit: (orgId: string, id: string, version: number) =>
+    apiFetch<Employee>(`${employee(orgId, id)}/exit/cancel`, {
+      method: "POST",
+      json: { version },
+    }),
+  resendRelieving: (orgId: string, id: string) =>
+    apiFetch<Employee>(`${employee(orgId, id)}/relieving`, { method: "POST" }),
+  relievingLetterUrl: (orgId: string, id: string) =>
+    apiUrl(`${employee(orgId, id)}/relieving-letter`),
 };
 
 // --- The public onboarding form ------------------------------------------------------

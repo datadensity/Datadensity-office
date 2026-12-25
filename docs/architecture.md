@@ -386,6 +386,22 @@ frontend/src/app/(app)/reimbursements/ the manager's list and claim page
 - The status shown is derived: an APPROVED claim whose expense is paid reads PAID.
 - Sidebar: `navigation.ts` gives each section a `group` (`finance` or `hr`) and `managersOnly`; the sidebar draws collapsible groups and keeps closed groups in `localStorage` (`lp.nav.closed`).
 
+## HR, part 3: salary and offboarding (D-050)
+
+```text
+app/hr/letters.py                      the letterhead, styles and signature every HR letter shares
+app/hr/joining_letter.py               + Annexure B: Salary when monthly_gross is set
+app/hr/relieving_letter.py             the relieving letter (pure)
+app/hr/relieving_email.py              the email that carries it (pure)
+app/hr/exits.py                        exit dates: 18:00 on the last day, portal read-only after, closed after 90 days
+app/services/hr/employees.py           record_exit, cancel_exit, resend_relieving, relieving_letter
+app/services/hr/relieving.py           job employee_relieving: mark EXITED, file the letter, email it
+frontend/src/components/hr/exit-panel.tsx   Offboard…, Leaving (change / cancel), Left (letter, resend)
+```
+
+- Flow: Offboard… → the exit fields on the Employees row (still ACTIVE: "leaving") → `employee_access.access_ends_at` = midnight after last day + 90 → job `employee_relieving` queued with `delay` until 18:00 local on the last day (dedupe key per day) → the job checks the day still matches, sets EXITED, files `Relieving letter <code>.pdf` in the employee's folder and emails it.
+- Portal: `EmployeeClaims.working()` refuses new claims and withdrawals after the last working day; `PortalAuth` refuses sign-in and sessions after `access_ends_at`.
+
 ## Errors
 
 All error responses share one envelope:

@@ -32,6 +32,7 @@ from app.db.base import utc_now
 from app.documents.files import check_upload, sniff_mime_type
 from app.finance.categories import EXPENSE_CATEGORIES
 from app.hr.claim_email import ClaimEvent
+from app.hr.exits import has_left
 from app.jobs.queue import JobQueue
 from app.models.employees import Employee, EmployeeStatus
 from app.models.expenses import Expense, ExpenseStatus, PaymentStatus
@@ -139,9 +140,22 @@ class EmployeeClaims:
         self._employee_id = employee_id
 
     async def employee(self) -> Employee:
+        """Onboarded, and possibly left: after an exit the portal is read-only (D-050)."""
         employee = await self._ctx.employees.get(self._ctx.organization_id, self._employee_id)
-        if employee.status != EmployeeStatus.ACTIVE:
+        if employee.status == EmployeeStatus.INVITED:
             raise PermissionDeniedError("Your portal access is not active.")
+        return employee
+
+    async def working(self) -> Employee:
+        """Still employed: new claims and withdrawals stop after the last working day."""
+        employee = await self.employee()
+        if employee.status == EmployeeStatus.EXITED or has_left(
+            employee.last_working_day, self._ctx.today()
+        ):
+            raise PermissionDeniedError(
+                "Your last working day has passed, so new claims can't be made here. "
+                "Contact HR for anything still to be claimed."
+            )
         return employee
 
     async def list(self) -> list[ClaimView]:
@@ -163,7 +177,7 @@ class EmployeeClaims:
         *,
         idempotency_key: str | None = None,
     ) -> ClaimView:
-        employee = await self.employee()
+        employee = await self.working()
         today = self._ctx.today()
         problems: dict[str, str] = {}
         if data.expense_date > today:
@@ -241,6 +255,7 @@ class EmployeeClaims:
         return _view(saved, None)
 
     async def withdraw(self, claim_id: uuid.UUID, version: int) -> ClaimView:
+        await self.working()
         org = self._ctx.organization_id
         async with self._ctx.lock(org):
             claim = await self._own(claim_id)

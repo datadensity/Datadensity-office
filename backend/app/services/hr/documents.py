@@ -1,11 +1,12 @@
-"""The E-ID card and joining letter of one employee, from the stored records
-(D-048). Used by the welcome job and by the downloads on the employee page, so
-both always show the same, current details."""
+"""The E-ID card, joining letter and relieving letter (D-050) of one employee,
+from the stored records (D-048). Used by the jobs and by the downloads, so
+they always show the same, current details."""
 
 from dataclasses import dataclass
+from datetime import date
 
 from app.db.models import Organization
-from app.hr import id_card, joining_letter
+from app.hr import id_card, joining_letter, relieving_letter
 from app.hr.profile import HrProfile, hr_profile
 from app.models.employees import Employee
 from app.services.organization_service import invoice_profile
@@ -68,4 +69,36 @@ def letter_details(
         policies_accepted_at=e.policies_accepted_at,
         policies_version=e.policies_version,
         timezone=org.timezone,
+        monthly_gross=e.monthly_gross,
+        currency=org.base_currency,
+    )
+
+
+def relieving_details(
+    org: Organization, e: Employee, owner_name: str | None
+) -> relieving_letter.RelievingDetails:
+    """Needs a recorded exit (reason and last working day). Dated the last working day."""
+    if e.exit_reason is None or e.last_working_day is None:
+        raise ValueError("No exit recorded")
+    inv = invoice_profile(org)
+    sign = signatory(hr_profile(org.hr_profile), owner_name, legal_name(org))
+    joined: date | None = e.joining_date or (e.onboarded_at.date() if e.onboarded_at else None)
+    return relieving_letter.RelievingDetails(
+        organization=legal_name(org),
+        address=inv.address,
+        gstin=inv.gstin,
+        email=inv.email,
+        phone=inv.phone,
+        employee_name=e.name,
+        employee_address=e.current_address,
+        employee_code=e.employee_code,
+        designation=e.designation,
+        department=e.department,
+        joined_on=joined,
+        last_working_day=e.last_working_day,
+        reason=e.exit_reason,
+        resignation_date=e.resignation_date,
+        issued_on=e.last_working_day,
+        signatory_name=sign.name,
+        signatory_title=sign.title,
     )

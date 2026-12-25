@@ -19,6 +19,17 @@ export function PortalHome({ me }: { me: PortalMe }) {
 
   return (
     <div className="flex flex-col gap-8">
+      {me.has_left ? (
+        <Alert>
+          Your last working day was {me.last_working_day && formatDate(me.last_working_day)}.
+          You can still download your documents and follow your claims here
+          {me.portal_until && ` until ${formatDate(me.portal_until)}`}. New claims can’t be made.
+        </Alert>
+      ) : (
+        me.last_working_day && (
+          <Alert>Your last working day is {formatDate(me.last_working_day)}.</Alert>
+        )
+      )}
       <section className="grid gap-px border border-line bg-line md:grid-cols-[1fr_auto]">
         <div className="flex flex-col gap-5 bg-surface p-6">
           <div className="flex flex-col gap-1">
@@ -33,6 +44,11 @@ export function PortalHome({ me }: { me: PortalMe }) {
             <Item label="Joined" value={me.joining_date ? formatDate(me.joining_date) : "—"} />
             <Item label="Email" value={me.email ?? "—"} />
             <Item label="Phone" value={me.phone ?? "—"} />
+            <Item
+              label="Monthly gross salary"
+              value={me.monthly_gross ? formatMoney(me.monthly_gross, me.currency) : "—"}
+              mono
+            />
             <Item
               label="Claims paid to"
               value={me.bank_account_last4 ? `Account ending ${me.bank_account_last4}` : "—"}
@@ -50,6 +66,11 @@ export function PortalHome({ me }: { me: PortalMe }) {
             >
               Joining letter
             </a>
+            {me.has_relieving_letter && (
+              <a className={buttonClass("secondary")} href={portalApi.relievingLetterUrl()}>
+                Relieving letter
+              </a>
+            )}
             <ButtonLink variant="ghost" href="/portal/pin">
               Change PIN
             </ButtonLink>
@@ -68,9 +89,11 @@ export function PortalHome({ me }: { me: PortalMe }) {
       <Panel
         title="Expense claims"
         action={
-          <ButtonLink href="/portal/claims/new" className="h-7 px-3 text-[12px]">
-            New claim
-          </ButtonLink>
+          !me.has_left && (
+            <ButtonLink href="/portal/claims/new" className="h-7 px-3 text-[12px]">
+              New claim
+            </ButtonLink>
+          )
         }
       >
         {claims.error ? (
@@ -79,8 +102,9 @@ export function PortalHome({ me }: { me: PortalMe }) {
           <Loading />
         ) : claims.data.length === 0 ? (
           <p className="text-[13px] leading-relaxed text-muted">
-            No claims yet. Spent your own money on work, like travel, a client meal or supplies?
-            Add a claim with the receipt and it goes to HR for approval.
+            {me.has_left
+              ? "No claims."
+              : "No claims yet. Spent your own money on work, like travel, a client meal or supplies? Add a claim with the receipt and it goes to HR for approval."}
           </p>
         ) : (
           <ul className="-my-5 divide-y divide-line">
@@ -88,6 +112,7 @@ export function PortalHome({ me }: { me: PortalMe }) {
               <ClaimRow
                 key={claim.id}
                 claim={claim}
+                canWithdraw={!me.has_left}
                 onChange={(next) =>
                   claims.set(claims.data!.map((c) => (c.id === next.id ? next : c)))
                 }
@@ -109,7 +134,15 @@ function Item({ label, value, mono }: { label: string; value: string; mono?: boo
   );
 }
 
-function ClaimRow({ claim, onChange }: { claim: Claim; onChange: (c: Claim) => void }) {
+function ClaimRow({
+  claim,
+  canWithdraw,
+  onChange,
+}: {
+  claim: Claim;
+  canWithdraw: boolean;
+  onChange: (c: Claim) => void;
+}) {
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
 
@@ -170,7 +203,7 @@ function ClaimRow({ claim, onChange }: { claim: Claim; onChange: (c: Claim) => v
             View receipt
           </a>
         )}
-        {claim.status === "SUBMITTED" && (
+        {claim.status === "SUBMITTED" && canWithdraw && (
           <Button
             variant="ghost"
             className="h-auto px-0 text-[12px]"

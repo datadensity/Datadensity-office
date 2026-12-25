@@ -22,7 +22,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, AuthenticationError, NotFoundError
-from app.db.base import utc_now
+from app.db.base import as_utc, utc_now
 from app.db.models import EmployeeAccess, EmployeeSession
 from app.hr import rules
 from app.hr.pins import check_pin, hash_pin
@@ -34,6 +34,7 @@ SESSION_TTL = timedelta(hours=12)
 WRONG = "The employee code or PIN is wrong."
 LOCKED = "Too many wrong PINs. Try again later, or ask HR for a PIN reset link."
 INVALID_RESET = "This link can't be used. Ask HR for a new one."
+ACCESS_ENDED = "Your portal access has ended. For documents or questions, contact HR."
 # A real hash, so a wrong code costs the same time as a wrong PIN.
 _DUMMY_HASH = hash_pin("000000")
 
@@ -82,6 +83,11 @@ class ResetTarget:
     employee_code: str
 
 
+def _ended(access: EmployeeAccess, now: datetime) -> bool:
+    """Past the end of portal access after an exit (D-050)."""
+    return access.access_ends_at is not None and as_utc(access.access_ends_at) <= now
+
+
 class PortalAuth:
     def __init__(self, sessions: Sessions) -> None:
         self._sessions = sessions
@@ -112,6 +118,10 @@ class PortalAuth:
                 raise AuthenticationError(WRONG)
             access.failed_attempts = 0
             access.locked_until = None
+            if _ended(access, now):
+                # Told only after the right PIN, so it reveals nothing to a guesser.
+                await db.commit()
+                raise AuthenticationError(ACCESS_ENDED)
             token = new_token()
             expires = now + SESSION_TTL
             db.add(
@@ -140,8 +150,11 @@ class PortalAuth:
         if row is None:
             raise AuthenticationError("Sign in to the employee portal.")
         session, access = row
-        if session.expires_at <= utc_now() or not access.active or access.pin_hash is None:
+        now = utc_now()
+        if session.expires_at <= now or not access.active or access.pin_hash is None:
             raise AuthenticationError("Your session has ended. Sign in again.")
+        if _ended(access, now):
+            raise AuthenticationError(ACCESS_ENDED)
         return PortalIdentity(
             session_id=session.id,
             access_id=access.id,
@@ -204,6 +217,7 @@ class PortalAuth:
             or not access.active
             or access.pin_reset_expires_at is None
             or access.pin_reset_expires_at <= utc_now()
+            or _ended(access, utc_now())
         ):
             raise InvalidResetLink(INVALID_RESET)
         return access

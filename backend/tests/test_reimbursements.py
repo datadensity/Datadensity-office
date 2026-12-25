@@ -31,7 +31,7 @@ def base(org):
 def onboard(client, base, name="Ravi Kumar", email_="ravi@example.org", phone="98765 43210"):
     made = client.post(
         f"{base}/employees",
-        json={"name": name, "designation": "Accountant"},
+        json={"name": name, "designation": "Accountant", "monthly_gross": "40000"},
         headers={"Idempotency-Key": f"emp-{name}"},
     ).json()
     token = token_of(made["link"]["url"])

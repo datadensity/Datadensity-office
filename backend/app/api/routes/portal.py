@@ -5,7 +5,7 @@ POST   /portal/session                         sign in {code, pin}
 DELETE /portal/session                         sign out
 GET    /portal/me                              who is signed in
 POST   /portal/pin                             change PIN {current_pin, new_pin}
-GET    /portal/id-card | /portal/joining-letter
+GET    /portal/id-card | /portal/joining-letter | /portal/relieving-letter (after an exit)
 GET    /portal/reimbursements                  my claims
 POST   /portal/reimbursements                  multipart: `data` (JSON) + optional `receipt`
 POST   /portal/reimbursements/{id}/withdraw
@@ -38,12 +38,18 @@ from app.api.schemas.hr import (
     WithdrawIn,
 )
 from app.core.config import Settings
-from app.core.errors import AuthenticationError, DomainValidationError
+from app.core.errors import AuthenticationError, DomainValidationError, NotFoundError
 from app.core.rate_limit import RateLimit
 from app.db.base import utc_now
 from app.db.models import User
-from app.hr import id_card, joining_letter, rules
-from app.services.hr.documents import MAX_PHOTO_BYTES, card_details, legal_name, letter_details
+from app.hr import id_card, joining_letter, relieving_letter, rules
+from app.services.hr.documents import (
+    MAX_PHOTO_BYTES,
+    card_details,
+    legal_name,
+    letter_details,
+    relieving_details,
+)
 from app.services.hr.handle import HrHandle, HrUnavailable
 from app.services.hr.inputs import ClaimInput
 from app.services.hr.portal import (
@@ -127,7 +133,7 @@ async def sign_out(request: Request, settings: SettingsDep) -> Response:
 async def me(request: Request, who: Who) -> PortalMeOut:
     async with _hr(request, who) as h:
         employee = await EmployeeClaims(h.ctx, h.files, who.employee_id).employee()
-        return PortalMeOut.of(legal_name(h.org), employee, h.ctx.base_currency)
+        return PortalMeOut.of(legal_name(h.org), employee, h.ctx.base_currency, h.ctx.today())
 
 
 @router.post(
@@ -177,6 +183,26 @@ async def my_joining_letter(request: Request, who: Who, settings: SettingsDep) -
             letter_details(h.org, e, owner.name if owner else None, issued_on=issued)
         )
     name = quote(f"Joining letter {e.employee_code}.pdf")
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            **_private(settings),
+            "Content-Disposition": f"attachment; filename*=UTF-8''{name}",
+        },
+    )
+
+
+@router.get("/relieving-letter")
+async def my_relieving_letter(request: Request, who: Who, settings: SettingsDep) -> Response:
+    async with _hr(request, who) as h:
+        e = await EmployeeClaims(h.ctx, h.files, who.employee_id).employee()
+        me = PortalMeOut.of(legal_name(h.org), e, h.ctx.base_currency, h.ctx.today())
+        if not me.has_relieving_letter:
+            raise NotFoundError("Your relieving letter is ready after your last working day.")
+        owner = await h.db.get(User, h.org.owner_user_id)
+        pdf = relieving_letter.render(relieving_details(h.org, e, owner.name if owner else None))
+    name = quote(f"Relieving letter {e.employee_code}.pdf")
     return Response(
         pdf,
         media_type="application/pdf",

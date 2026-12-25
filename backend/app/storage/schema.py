@@ -25,7 +25,8 @@ from dataclasses import dataclass
 # · 8 BankAccounts and BankTransactions (D-047)
 # · 9 Employees (D-048)
 # · 10 Reimbursements (D-049)
-SCHEMA_VERSION = 10
+# · 11 Employees.monthly_gross and exit fields (D-050)
+SCHEMA_VERSION = 11
 # Bump to re-apply colours, column visibility, labels and tab order to every sheet.
 STYLE_VERSION = 2  # 2: black text everywhere
 SPREADSHEET_TITLE = "LedgerPilot Finance DB"
@@ -246,6 +247,17 @@ TABS: tuple[TabSchema, ...] = (
         "welcome_sent_at",
         "welcome_error",
         "notes",
+        "monthly_gross",
+        "exit_reason",
+        "resignation_date",
+        "last_working_day",
+        "exit_note",
+        "exit_recorded_at",
+        "exited_at",
+        "relieving_letter_file_id",
+        "relieving_status",
+        "relieving_sent_at",
+        "relieving_error",
         shown=(
             "status",
             "employee_code",
@@ -255,6 +267,8 @@ TABS: tuple[TabSchema, ...] = (
             "joining_date",
             "email",
             "phone",
+            "exit_reason",
+            "last_working_day",
         ),
     ),
     _tab(

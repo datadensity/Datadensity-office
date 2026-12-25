@@ -6,6 +6,7 @@ import { useOrganization } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ApiError } from "@/lib/api/client";
+import { formatMoney } from "@/lib/money";
 import {
   BLOOD_GROUPS,
   GENDERS,
@@ -21,6 +22,7 @@ const TEXT_KEYS = [
   "designation",
   "department",
   "joining_date",
+  "monthly_gross",
   "email",
   "phone",
   "date_of_birth",
@@ -80,6 +82,7 @@ export function EmployeeForm({ employee, onSaved, onCancel }: EmployeeFormProps)
       ...(Object.fromEntries(TEXT_KEYS.map((k) => [k, values[k].trim()])) as Values),
       // Not text: an empty value must be left out, not sent as "".
       joining_date: optional(values.joining_date),
+      monthly_gross: optional(values.monthly_gross),
       date_of_birth: optional(values.date_of_birth),
       gender: (optional(values.gender) as Gender | undefined) ?? undefined,
       version: employee.version,
@@ -110,6 +113,15 @@ export function EmployeeForm({ employee, onSaved, onCancel }: EmployeeFormProps)
         {text("designation", "Role", { maxLength: 100, required: true })}
         {text("department", "Department", { maxLength: 100 })}
         {text("joining_date", "Joining date", { type: "date" })}
+      </Section>
+
+      <Section title="Salary">
+        <SalaryField
+          value={values.monthly_gross}
+          onChange={set("monthly_gross")}
+          error={errors.monthly_gross}
+          currency={org.base_currency}
+        />
       </Section>
 
       <Section title="Personal">
@@ -184,6 +196,42 @@ export function EmployeeForm({ employee, onSaved, onCancel }: EmployeeFormProps)
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Monthly gross salary, with the yearly figure as a hint. */
+export function SalaryField({
+  value,
+  onChange,
+  error,
+  currency,
+  id = "e-monthly_gross",
+  required = false,
+}: {
+  value: string;
+  onChange: (e: { target: { value: string } }) => void;
+  error?: string;
+  currency: string;
+  id?: string;
+  required?: boolean;
+}) {
+  const monthly = Number(value);
+  const hint =
+    monthly > 0
+      ? `${formatMoney((monthly * 12).toFixed(2), currency)} a year. Shown in the joining letter and the employee portal.`
+      : "Before deductions. Shown in the joining letter and the employee portal.";
+  return (
+    <Field label={`Monthly gross salary (${currency})`} htmlFor={id} hint={hint} error={error}>
+      <Input
+        id={id}
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange({ target: { value: e.target.value.replace(/[^\d.]/g, "") } })}
+        placeholder="0.00"
+        className="font-mono"
+        required={required}
+      />
+    </Field>
   );
 }
 
