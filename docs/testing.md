@@ -47,6 +47,7 @@ npx tsc --noEmit && npm run lint && npm run build
 | Accounting synchronisation | `test_accounting.py` |
 | Overview | `test_overview_api.py` |
 | Bank and cash accounts, payments into accounts, transfers, voids, sheet upgrade | `test_banking.py` |
+| Employees: Aadhaar/PAN/PIN rules, E-ID card, onboarding link to welcome email, expired and replaced links, changed policies, members kept out | `test_employees.py` |
 | Pilot feedback and usage report | `test_feedback.py` |
 | Google API clients, connected integrations | `test_google_api.py`, `test_integrations.py` |
 
@@ -118,6 +119,18 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Dashboard shows Bank & cash with the same balances. The sheet has BankAccounts and BankTransactions tabs.
 - [ ] Copilot: "Received 25000 from <customer> into HDFC" → payment draft for the right invoice → Record payment. "What's our bank balance?" → the balances.
 
+**2b. People (HR onboarding)**
+- [ ] Integrations → Gmail: reconnect once and allow sending (the new `gmail.send` permission).
+- [ ] Settings → HR: the starting template shows with a note to have it reviewed; set the signatory → Saved.
+- [ ] People → Add employee: name and role → a link with Copy and an expiry 24 hours ahead. A member does not see People.
+- [ ] Open the link in a private window (or on a phone): the company name, role, and the policies. Accept is greyed until you scroll to the end.
+- [ ] Submit with a wrong Aadhaar (e.g. 1234 5678 9012) → marked under the field. Fix it, add photo, PAN and Aadhaar front → Welcome aboard with the employee code.
+- [ ] Open the link again → "This link can't be used".
+- [ ] Within a minute the personal email has the welcome email with the joining letter PDF (policies as Annexure A) and the E-ID card PNG.
+- [ ] The employee page: details, documents (images and PDFs show), the E-ID card, Welcome email "Sent". Edit the role → the card shows the new role.
+- [ ] Drive: HR / <code> <name> holds the uploads, the card and the letter. The Employees tab shows the row; AuditLog shows "(private)" for personal fields.
+- [ ] Add another employee, wait for the link to expire (or press New link) → the old link stops working.
+
 **3. Documents and AI**
 - [ ] Documents: upload a real PDF bill → status moves to "needs review" within a minute.
 - [ ] The document page shows the extracted fields; uncertain fields are marked.
@@ -149,7 +162,7 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Cancel a synced draft → deleted in Xero.
 
 **8. Reliability**
-- [ ] Spreadsheet: visible tabs are Invoices, Expenses, BankTransactions, BankAccounts, Customers, Vendors, Documents with a light header and bands; no ids or row hashes show; invoices show the customer name and expenses the vendor name. Rename a customer → its name on invoices follows within a minute.
+- [ ] Spreadsheet: visible tabs are Invoices, Expenses, BankTransactions, BankAccounts, Employees, Customers, Vendors, Documents with a light header and bands; no ids or row hashes show; invoices show the customer name and expenses the vendor name. Rename a customer → its name on invoices follows within a minute.
 - [ ] Drive folder: within a minute of a change it has Inbox, Customers, Vendors, Miscellaneous expenses, Other documents and Backups. An uploaded file sits in Inbox; once linked to an expense it moves to Vendors/<vendor> (or Miscellaneous expenses); an approved invoice's PDF appears in Customers/<customer>.
 - [ ] Settings → Backups → Back up now → a dated copy in the Drive folder.
 - [x] Restore a backup (owner, type RESTORE) → the old sheet is renamed "(replaced …)" and kept as a "Before a restore" row; restoring that row undoes it.

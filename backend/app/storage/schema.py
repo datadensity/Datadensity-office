@@ -23,7 +23,8 @@ from dataclasses import dataclass
 # · 6 AccountingSync.entity_version, external_number, attempts, failures, history (Phase 10)
 # · 7 Invoices.customer_name, Expenses.vendor_name; Organizations, Users, Jobs tabs dropped
 # · 8 BankAccounts and BankTransactions (D-047)
-SCHEMA_VERSION = 8
+# · 9 Employees (D-048)
+SCHEMA_VERSION = 9
 # Bump to re-apply colours, column visibility, labels and tab order to every sheet.
 STYLE_VERSION = 2  # 2: black text everywhere
 SPREADSHEET_TITLE = "LedgerPilot Finance DB"
@@ -61,7 +62,7 @@ def _tab(name: str, sheet_id: int, *fields: str, shown: tuple[str, ...] = ()) ->
     return TabSchema(name, columns, sheet_id, shown=shown)
 
 
-UPPER_WORDS = {"id": "ID", "ifsc": "IFSC"}
+UPPER_WORDS = {"id": "ID", "ifsc": "IFSC", "pan": "PAN"}
 
 
 def column_label(key: str) -> str:
@@ -203,6 +204,56 @@ TABS: tuple[TabSchema, ...] = (
             "opening_balance",
             "opening_date",
             "notes",
+        ),
+    ),
+    _tab(
+        "Employees",
+        122,
+        "employee_code",
+        "name",
+        "designation",
+        "department",
+        "joining_date",
+        "email",
+        "phone",
+        "date_of_birth",
+        "gender",
+        "blood_group",
+        "father_or_spouse_name",
+        "current_address",
+        "permanent_address",
+        "emergency_contact_name",
+        "emergency_contact_relation",
+        "emergency_contact_phone",
+        "pan",
+        "aadhaar_last4",
+        "bank_account_name",
+        "bank_account_number",
+        "bank_ifsc",
+        "drive_folder_id",
+        "photo_file_id",
+        "aadhaar_front_file_id",
+        "aadhaar_back_file_id",
+        "pan_file_id",
+        "id_card_file_id",
+        "joining_letter_file_id",
+        "onboarded_at",
+        "consent_at",
+        "policies_accepted_at",
+        "policies_version",
+        "welcome_status",
+        "welcome_sent_at",
+        "welcome_error",
+        "notes",
+        shown=(
+            "status",
+            "employee_code",
+            "name",
+            "designation",
+            "department",
+            "joining_date",
+            "email",
+            "phone",
         ),
     ),
     _tab(

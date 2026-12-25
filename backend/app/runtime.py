@@ -45,6 +45,10 @@ from app.services.documents.processor import DocumentProcessor, OrganizationHand
 from app.services.documents.service import PROCESS_DOCUMENT
 from app.services.documents.store import DriveDocumentStore
 from app.services.google_credential_service import GoogleCredentialService
+from app.services.hr.employees import EMPLOYEE_WELCOME
+from app.services.hr.files import EmployeeFiles
+from app.services.hr.handle import HrHandle, HrUnavailable
+from app.services.hr.welcome import EmployeeWelcomeJob
 from app.services.maintenance.backups import BackupService
 from app.services.maintenance.drive_events import ARRANGE_DRIVE, queue_arrange
 from app.services.maintenance.drive_folders import DriveFolders
@@ -145,6 +149,27 @@ class Runtime:
                 ),
             )
 
+    @contextlib.asynccontextmanager
+    async def open_hr(self, organization_id: uuid.UUID, actor: str) -> AsyncIterator[HrHandle]:
+        """One organisation's HR without a signed-in person: the public onboarding
+        form and the welcome job (D-048). Acts with the owner's Google grant."""
+        async with self.session_factory() as db:
+            org = await db.get(Organization, organization_id)
+            if org is None or not org.spreadsheet_id or not org.drive_folder_id:
+                raise HrUnavailable
+            credentials = GoogleCredentialService(db, self.token_cipher, self.google_oauth)
+            spreadsheets = SpreadsheetService(
+                db, self.workspace, credentials, self.write_lock, self.idempotency
+            )
+            yield HrHandle(
+                db=db,
+                org=org,
+                ctx=spreadsheets.organization_context(org, is_manager=True, actor=actor),
+                files=EmployeeFiles(
+                    self.workspace.drive(org.owner_user_id), org.id, org.drive_folder_id
+                ),
+            )
+
     def job_worker(self) -> JobWorker:
         processor = DocumentProcessor(
             self.open_organization,
@@ -178,6 +203,7 @@ class Runtime:
                 SPREADSHEET_BACKUP: then_arrange(BackupJob(self.open_maintenance)),
                 ARRANGE_DRIVE: ArrangeDriveJob(self.open_maintenance),
                 INTEGRITY_CHECK: IntegrityJob(self.open_maintenance),
+                EMPLOYEE_WELCOME: EmployeeWelcomeJob(self.open_hr, self.workspace.api),
                 ACCOUNTING_SYNC: AccountingSyncJob(
                     functools.partial(self.open_organization, actor=ACCOUNTING_ACTOR),
                     self.session_factory,

@@ -17,6 +17,8 @@ These hold what the platform needs to operate, never business records
 - accounting_connections     Xero (and later others), with encrypted tokens
 - spreadsheet_backups        copies of an organisation's spreadsheet in its Drive
 - integrity_reports          the latest integrity check of each spreadsheet
+- employee_access            onboarding links and portal PINs of employees (D-048;
+                             the employee record itself is in the Employees tab)
 
 Any change here needs a migration in `migrations/versions/`.
 """
@@ -105,6 +107,11 @@ class Organization(Base):
     automatic_backups: Mapped[bool] = mapped_column(default=True, server_default=true())
     # What invoices print about the organisation: JSON of `InvoiceProfile` (D-043).
     invoice_profile: Mapped[str | None] = mapped_column(Text)
+    # Three letters starting every employee code (D-048), unique across organisations.
+    employee_prefix: Mapped[str | None] = mapped_column(String(3), unique=True)
+    # Policies shown in the onboarding form and the joining letter's signatory:
+    # JSON of `HrProfile` (D-048).
+    hr_profile: Mapped[str | None] = mapped_column(Text)
     # Optimistic locking: the ORM issues UPDATE ... WHERE version = <read version>
     # and bumps it, so concurrent writers cannot silently overwrite each other.
     version: Mapped[int] = mapped_column(default=1)
@@ -415,3 +422,30 @@ class Feedback(Base):
     # The app path the person was on (no query string), e.g. /documents/abc.
     page: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(default=utc_now, index=True)
+
+
+class EmployeeAccess(Base):
+    """An employee's onboarding link and portal sign-in (D-048). Only hashes are
+    kept: the link token as SHA-256, the PIN as scrypt."""
+
+    __tablename__ = "employee_access"
+    __table_args__ = (UniqueConstraint("organization_id", "employee_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    employee_id: Mapped[uuid.UUID]  # the record in the Employees tab
+    employee_code: Mapped[str] = mapped_column(String(16), unique=True)
+    invite_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    invite_expires_at: Mapped[datetime | None]
+    invite_used_at: Mapped[datetime | None]
+    pin_hash: Mapped[str | None] = mapped_column(String(128))
+    failed_attempts: Mapped[int] = mapped_column(default=0)
+    locked_until: Mapped[datetime | None]
+    active: Mapped[bool] = mapped_column(default=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)

@@ -342,6 +342,29 @@ frontend/src/components/banking/       account select, transactions table, payme
 - New tab ids must never reuse a retired one (`RETIRED_SHEET_IDS`, guarded by a test).
 - Copilot: intent `record_payment` drafts a payment for an invoice (by number, or the customer's invoice whose balance matches); `bank_account` names the account ("into HDFC", "paid by cash"); topic `bank_balances` answers "what's our bank balance?".
 
+## HR, part 1: employees and onboarding (D-048)
+
+```text
+app/models/employees.py                Employee (tab Employees 122); PRIVATE_FIELDS are masked in the audit log
+app/hr/                                pure: rules (Aadhaar Verhoeff, PAN, mobile, PIN, codes), pins (scrypt),
+                                       id_card (Pillow PNG), joining_letter (reportlab PDF), welcome_email,
+                                       profile (policies, signatory), assets/ (Roboto, default policies)
+app/services/hr/                       employees (manager actions), onboarding (the public form), welcome (job),
+                                       files (Drive HR/<code> <name>/), access (link tokens), documents
+app/api/routes/employees.py            /organizations/{id}/employees/..., /organizations/{id}/hr/settings
+app/api/routes/join.py                 /join/{token}: public, rate limited by IP, multipart up to ~21 MB
+frontend/src/app/(app)/people/         list, add (shows the link once), employee page, edit
+frontend/src/app/join/[token]/         the employee's onboarding form (outside the signed-in app)
+frontend/src/components/organization/hr-settings-panel.tsx   Settings → HR (policies, signatory)
+```
+
+- Flow: a manager adds name and role → an `Employees` row (INVITED) and an `employee_access` row with the SHA-256 of a random token (24 h) → the manager sends `/join/<token>` by hand → the employee submits → the token is claimed atomically (UPDATE … RETURNING), files go to Drive, the PIN hash is stored, the row becomes ACTIVE, the token hash is cleared → job `employee_welcome` renders the E-ID card and joining letter, stores both in Drive and emails them from the connected Gmail. Any failure before the row is ACTIVE releases the claim and removes the uploads, so the link can be used again.
+- Secrets (token hash, PIN hash, failed attempts) live in the platform DB; the sheet never holds them. The full Aadhaar number is checked and dropped; only the last 4 digits are kept.
+- Employee code `<PREFIX>-0001`: the prefix is unique across organisations (`organizations.employee_prefix`), so the code alone finds the organisation at the employee portal (H2).
+- Policies: `organizations.hr_profile` or the bundled template. The form sends the version (SHA-256 prefix) it showed; a mismatch is a 409 and the employee reads the new text.
+- Files are served to managers only, with `no-store`, `nosniff` and `frame-ancestors` limited to the app's origins. Photos are opened only as JPEG, PNG or WebP.
+- Sending needs the `gmail.send` scope; without it the employee is still onboarded and the page shows why, with Resend.
+
 ## Errors
 
 All error responses share one envelope:

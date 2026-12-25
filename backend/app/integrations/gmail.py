@@ -1,7 +1,9 @@
-"""Gmail API (read-only) on behalf of the user who connected the mailbox.
+"""Gmail API on behalf of the user who connected the mailbox.
 
-Scope: gmail.readonly, a restricted scope (Google verification is needed before
-other people's mailboxes can be connected in production; see docs/setup.md, B10).
+Scopes: gmail.readonly, a restricted scope (Google verification is needed before
+other people's mailboxes can be connected in production; see docs/setup.md, B10),
+and gmail.send, for the emails LedgerPilot sends itself, such as an employee's
+welcome email (D-048). It never sends replies to incoming mail.
 """
 
 import base64
@@ -15,6 +17,7 @@ from typing import Any
 from app.integrations.google_api import GoogleApi, GoogleNotFound
 
 GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
 
 MAX_BODY_CHARS = 20_000
@@ -48,6 +51,16 @@ class GmailMessage:
 class GmailClient:
     def __init__(self, api: GoogleApi) -> None:
         self._api = api
+
+    async def send(self, message: bytes) -> str:
+        """Send a complete RFC 5322 message (email.message.EmailMessage.as_bytes());
+        returns Gmail's message id."""
+        raw = base64.urlsafe_b64encode(message).decode()
+        # Not retried here: a lost response could mean a second copy of the email.
+        body = await self._api.request(
+            "POST", f"{BASE}/messages/send", json={"raw": raw}, retry=False
+        )
+        return str(body.get("id", ""))
 
     async def profile(self) -> tuple[str, str]:
         """(email address, current history id)."""

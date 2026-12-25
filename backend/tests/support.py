@@ -18,6 +18,7 @@ from app.models.approvals import ApprovalRequest
 from app.models.banking import BankAccount, BankTransaction
 from app.models.contacts import Customer, Vendor
 from app.models.documents import Document
+from app.models.employees import Employee
 from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.lines import ExpenseItem, InvoiceItem
@@ -205,5 +206,6 @@ def memory_context(
         accounting=InMemoryRepository[SyncRecord]("SyncRecord"),
         bank_accounts=InMemoryRepository[BankAccount]("BankAccount"),
         bank_transactions=InMemoryRepository[BankTransaction]("BankTransaction"),
+        employees=InMemoryRepository[Employee]("Employee"),
         actor=actor,
     )

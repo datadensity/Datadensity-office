@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { SECTIONS, type SectionId } from "@/lib/navigation";
 import { useAttention } from "@/lib/use-attention";
 import { useSession } from "@/components/session/session-provider";
+import { canManage } from "@/lib/api/organizations";
 import { ApiStatus } from "@/components/system/api-status";
 import { AccountMenu } from "./account-menu";
 import { Brand } from "./brand";
@@ -19,6 +20,8 @@ export function Sidebar() {
   const pathname = usePathname();
   const { organization } = useSession();
   const attention = useAttention(organization?.id ?? null);
+  const manager = organization ? canManage(organization.role) : false;
+  const sections = SECTIONS.filter((s) => manager || !s.managersOnly);
   const counts: Partial<Record<SectionId, number>> = {
     approvals: attention?.approvals,
     inbox: attention?.inbox,
@@ -35,7 +38,7 @@ export function Sidebar() {
         className="min-w-0 overflow-x-auto md:flex-1 md:overflow-y-auto md:py-4"
       >
         <ul className="flex md:flex-col">
-          {SECTIONS.map((section, index) => {
+          {sections.map((section, index) => {
             const active = isActive(pathname, section.href);
             return (
               <li key={section.id}>

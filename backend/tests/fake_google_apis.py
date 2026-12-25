@@ -118,6 +118,7 @@ class FakeGoogleApis:
         self.gmail_attachments: dict[tuple[str, str], bytes] = {}
         self.gmail_history_id = 100
         self.gmail_added: list[str] = []  # since the last history call
+        self.gmail_sent: list[bytes] = []  # raw messages sent with messages/send
 
     # --- Test helpers ---------------------------------------------------------------
 
@@ -217,8 +218,12 @@ class FakeGoogleApis:
         self.gmail_history_id += 1
         self.gmail_added.append(message_id)
 
-    def _gmail(self, method: str, path: str) -> httpx.Response:
+    def _gmail(self, method: str, path: str, body: Any = None) -> httpx.Response:
         rest = path.removeprefix("/gmail/v1/users/me/")
+        if rest == "messages/send" and method == "POST":
+            raw = body["raw"]
+            self.gmail_sent.append(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+            return httpx.Response(200, json={"id": f"sent-{len(self.gmail_sent)}"})
         if rest == "profile":
             return httpx.Response(
                 200,
@@ -252,7 +257,7 @@ class FakeGoogleApis:
         self, method: str, path: str, query: dict[str, list[str]], body: Any
     ) -> httpx.Response:
         if path.startswith("/gmail/v1/"):
-            return self._gmail(method, path)
+            return self._gmail(method, path, body)
         if path == "/drive/v3/files" and method == "POST":
             return self._drive_create(body)
         if path == "/upload/drive/v3/files" and method == "POST":

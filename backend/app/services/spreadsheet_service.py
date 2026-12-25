@@ -28,6 +28,7 @@ from app.models.banking import BankAccount, BankTransaction
 from app.models.base import BaseRecord
 from app.models.contacts import Customer, Vendor
 from app.models.documents import Document
+from app.models.employees import Employee
 from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.lines import ExpenseItem, InvoiceItem
@@ -252,5 +253,6 @@ class SpreadsheetService:
             accounting=repo("AccountingSync", SyncRecord, audited=False),
             bank_accounts=repo("BankAccounts", BankAccount),
             bank_transactions=repo("BankTransactions", BankTransaction),
+            employees=repo("Employees", Employee),
             actor=actor,
         )

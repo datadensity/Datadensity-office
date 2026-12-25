@@ -399,8 +399,14 @@ class SheetsRepository[T: BaseRecord]:
 
 def _diff(before: BaseRecord, after: BaseRecord) -> dict[str, list[str]]:
     skip = {"version", "updated_at", "created_at"}
+    # Personal data (D-048) is logged as changed, without its values.
+    private: frozenset[str] = getattr(type(after), "PRIVATE_FIELDS", frozenset())
     return {
-        name: [codec.to_cell(getattr(before, name)), codec.to_cell(getattr(after, name))]
+        name: (
+            ["(private)", "(private)"]
+            if name in private
+            else [codec.to_cell(getattr(before, name)), codec.to_cell(getattr(after, name))]
+        )
         for name in type(after).model_fields
         if name not in skip and getattr(before, name) != getattr(after, name)
     }

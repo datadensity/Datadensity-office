@@ -36,6 +36,7 @@ from app.integrations.google_api import RetryPolicy
 from app.integrations.google_oauth import GoogleOAuthClient
 from app.runtime import build_runtime
 from app.services.health_service import HealthService
+from app.services.hr.onboarding import ONBOARDING_UPLOAD_BYTES
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +129,12 @@ def create_app(
     # security headers go on every response, errors included. The size limit is
     # innermost: routes read the body straight through it (a BaseHTTPMiddleware
     # in between would wrap its 413 in an ExceptionGroup, which FastAPI turns into 400).
-    app.add_middleware(BodySizeLimitMiddleware, upload_bytes=settings.max_upload_mb * 1024 * 1024)
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        upload_bytes=settings.max_upload_mb * 1024 * 1024,
+        # The onboarding form sends up to four 5 MB files together (D-048).
+        wide_uploads=(f"{settings.api_prefix}/join/", ONBOARDING_UPLOAD_BYTES),
+    )
     app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.cors_origins)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.secure_cookies)

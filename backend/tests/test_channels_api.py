@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from app.copilot.understanding import Intent, Understanding
 from app.db.models import ChannelNotification
-from app.integrations.gmail import GMAIL_READONLY_SCOPE
+from app.integrations.gmail import GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE
 from app.integrations.google_oauth import DRIVE_FILE_SCOPE
 from app.integrations.signatures import meta_signature, slack_signature
 from app.storage.codec import header_keys
@@ -383,6 +383,7 @@ def test_gmail_sync_takes_finance_mail_only(client, google, google_apis, base, o
     )
     state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
     assert GMAIL_READONLY_SCOPE in google.last_authorization["scopes"]
+    assert GMAIL_SEND_SCOPE in google.last_authorization["scopes"]
 
     # Unticking Gmail at Google is refused.
     google.scopes = LOGIN_SCOPES | {DRIVE_FILE_SCOPE}
@@ -398,7 +399,7 @@ def test_gmail_sync_takes_finance_mail_only(client, google, google_apis, base, o
         follow_redirects=False,
     )
     state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
-    google.scopes = LOGIN_SCOPES | {DRIVE_FILE_SCOPE, GMAIL_READONLY_SCOPE}
+    google.scopes = LOGIN_SCOPES | {DRIVE_FILE_SCOPE, GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE}
     google_apis.add_mail(
         "m1",
         sender="Billing <Billing@Vendor.com>",

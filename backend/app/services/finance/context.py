@@ -10,6 +10,7 @@ from app.models.approvals import ApprovalRequest
 from app.models.banking import BankAccount, BankTransaction
 from app.models.contacts import Customer, Vendor
 from app.models.documents import Document
+from app.models.employees import Employee
 from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.lines import ExpenseItem, InvoiceItem
@@ -38,6 +39,7 @@ class FinanceContext:
     accounting: Repository[SyncRecord]  # AccountingSync tab (Phase 10)
     bank_accounts: Repository[BankAccount]  # D-047
     bank_transactions: Repository[BankTransaction]
+    employees: Repository[Employee]  # D-048
     # Who is acting, as written to the audit log ("user:<email>", "system:<name>").
     actor: str = "system"
 

@@ -12,12 +12,14 @@ from app.api.routes import (
     contacts,
     copilot,
     documents,
+    employees,
     expenses,
     feedback,
     finance,
     health,
     integrations,
     invoices,
+    join,
     maintenance,
     messages,
     organizations,
@@ -31,6 +33,8 @@ api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(integrations.router)
 api_router.include_router(webhooks.router)
+# The onboarding form: authenticated by the link's token (D-048).
+api_router.include_router(join.router)
 
 # Every route here that has an {organization_id} is refused to non-members
 # before anything else runs (deps.organization_guard).
@@ -43,6 +47,7 @@ for module_router in (
     invoices.router,
     expenses.router,
     banking.router,
+    employees.router,
     finance.router,
     documents.router,
     copilot.router,

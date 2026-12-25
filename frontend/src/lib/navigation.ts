@@ -11,6 +11,7 @@ export type SectionId =
   | "invoices"
   | "expenses"
   | "banking"
+  | "people"
   | "approvals"
   | "contacts"
   | "integrations"
@@ -21,6 +22,8 @@ export interface Section {
   label: string;
   href: string;
   description: string;
+  /** Only owners and admins see it (the API refuses everyone else anyway). */
+  managersOnly?: boolean;
 }
 
 export const SECTIONS: readonly Section[] = [
@@ -68,6 +71,14 @@ export const SECTIONS: readonly Section[] = [
     href: "/banking",
     description:
       "Bank and cash accounts. Payments you record land here, so every balance is always up to date.",
+  },
+  {
+    id: "people",
+    label: "People",
+    href: "/people",
+    description:
+      "Employees: onboarding links, personal details, documents and E-ID cards. Only owners and admins see this.",
+    managersOnly: true,
   },
   {
     id: "approvals",

@@ -44,9 +44,9 @@ Paste the printed `SECRET_KEY` and `TOKEN_ENCRYPTION_KEYS` into `backend/.env`.
 **Consent screen** (**APIs & Services → OAuth consent screen**, which opens **Google Auth Platform**) → **Get started**
 1. App name `LedgerPilot (dev)`, support email: yours. Audience: **External**. Contact email: yours. **Create**.
 2. **Audience → Test users → Add users:** every Google account that will sign in locally, including the mailbox you will connect to Gmail.
-3. **Data access → Add or remove scopes:** `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`, `.../auth/drive.file`, `.../auth/gmail.readonly` → **Update** → **Save**.
+3. **Data access → Add or remove scopes:** `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`, `.../auth/drive.file`, `.../auth/gmail.readonly`, `.../auth/gmail.send` → **Update** → **Save**.
 
-`drive.file` lets LedgerPilot touch only the files it created (its spreadsheet and document folder). `gmail.readonly` is a *restricted* scope: fine for test users; see B10 before other companies connect mailboxes.
+`drive.file` lets LedgerPilot touch only the files it created (its spreadsheet and document folder). `gmail.readonly` is a *restricted* scope: fine for test users; see B10 before other companies connect mailboxes. `gmail.send` (sensitive) sends the welcome email to new employees (D-048); a mailbox connected before it was added must be reconnected once in Integrations.
 
 **Client** (**Google Auth Platform → Clients → Create client**)
 - Type **Web application**, name `LedgerPilot local`.

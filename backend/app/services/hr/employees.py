@@ -1,0 +1,340 @@
+"""Employees for owners and admins (D-048): add, view, correct, new links,
+welcome emails, files and the HR settings. Members can't use any of it."""
+
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import (
+    ConflictError,
+    DomainValidationError,
+    NotFoundError,
+    PermissionDeniedError,
+)
+from app.db.base import utc_now
+from app.db.models import EmployeeAccess, Organization, User
+from app.documents.files import sniff_mime_type
+from app.hr import id_card, joining_letter, rules
+from app.hr.profile import HrProfile, hr_profile, policies_version
+from app.jobs.queue import JobQueue
+from app.models.employees import Employee, EmployeeStatus, WelcomeStatus
+from app.services.finance.context import FinanceContext
+from app.services.hr.access import LINK_TTL, join_url, new_token, token_hash
+from app.services.hr.documents import (
+    MAX_PHOTO_BYTES,
+    card_details,
+    legal_name,
+    letter_details,
+    signatory,
+)
+from app.services.hr.files import FIELD, EmployeeFiles, FileKind
+from app.services.hr.inputs import EmployeeCreate, EmployeeUpdate
+
+logger = logging.getLogger(__name__)
+
+EMPLOYEE_WELCOME = "employee_welcome"
+MAX_FILE_BYTES = 10 * 1024 * 1024
+
+
+def welcome_job_key(employee_id: uuid.UUID) -> str:
+    return f"employee-welcome:{employee_id}"
+
+
+@dataclass(frozen=True)
+class EmployeeView:
+    employee: Employee
+    link_expires_at: datetime | None  # an unused onboarding link, while it is valid
+    link_expired: bool  # INVITED and the last link ran out (or there is none)
+    portal_ready: bool  # a PIN is set and access is on
+
+
+@dataclass(frozen=True)
+class NewLink:
+    url: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class HrSettings:
+    profile: HrProfile
+    policies: str  # what new employees see (the default template if none saved)
+    policies_version: str
+    uses_default_policies: bool
+    signatory_name: str
+    signatory_title: str
+
+
+async def queue_welcome(queue: JobQueue, organization_id: uuid.UUID, employee_id: uuid.UUID):
+    await queue.enqueue(
+        EMPLOYEE_WELCOME,
+        {"employee_id": str(employee_id)},
+        organization_id=organization_id,
+        dedupe_key=welcome_job_key(employee_id),
+    )
+
+
+class EmployeeService:
+    def __init__(
+        self,
+        ctx: FinanceContext,
+        db: AsyncSession,
+        org: Organization,
+        files: EmployeeFiles | None,
+        queue: JobQueue,
+        *,
+        frontend_url: str,
+        user_id: uuid.UUID | None,
+    ) -> None:
+        self._ctx = ctx
+        self._db = db
+        self._org = org
+        self._files = files
+        self._queue = queue
+        self._frontend = frontend_url
+        self._user_id = user_id
+
+    # --- Reading ----------------------------------------------------------------------
+
+    async def list(self) -> list[EmployeeView]:
+        self._require_manager()
+        employees = await self._ctx.employees.list(self._org.id)
+        access = await self._access_by_employee()
+        views = [self._view(e, access.get(e.id)) for e in employees]
+        return sorted(views, key=lambda v: v.employee.employee_code)
+
+    async def get(self, employee_id: uuid.UUID) -> EmployeeView:
+        self._require_manager()
+        employee = await self._ctx.employees.get(self._org.id, employee_id)
+        return self._view(employee, await self._access(employee_id))
+
+    # --- Changes ----------------------------------------------------------------------
+
+    async def create(
+        self, data: EmployeeCreate, *, idempotency_key: str | None = None
+    ) -> tuple[EmployeeView, NewLink]:
+        self._require_manager()
+        async with self._ctx.lock(self._org.id):
+            if idempotency_key and (
+                done := await self._ctx.employees.existing(self._org.id, idempotency_key)
+            ):
+                # The first response (with the link) was lost: a fresh link replaces it.
+                link = await self._issue_link(done)
+                return self._view(done, await self._access(done.id)), link
+            prefix = await self._prefix()
+            codes = [e.employee_code for e in await self._ctx.employees.list(self._org.id)]
+            codes += list(
+                await self._db.scalars(
+                    select(EmployeeAccess.employee_code).where(
+                        EmployeeAccess.organization_id == self._org.id
+                    )
+                )
+            )
+            employee = Employee(
+                organization_id=self._org.id,
+                employee_code=rules.employee_code(prefix, codes),
+                name=data.name,
+                designation=data.designation,
+                department=data.department,
+                joining_date=data.joining_date,
+                source="manual",
+            )
+            # The sheet row first, then the link (database). Database writes held
+            # open across the sheet write would block its idempotency key on SQLite.
+            # If the link isn't saved, "New link" on the employee page makes one.
+            saved = await self._ctx.employees.create(employee, idempotency_key=idempotency_key)
+            link = await self._issue_link(saved)
+            logger.info(
+                "employee added",
+                extra={"organization_id": str(self._org.id), "employee_id": str(saved.id)},
+            )
+            return self._view(saved, await self._access(saved.id)), link
+
+    async def update(
+        self, employee_id: uuid.UUID, data: EmployeeUpdate, *, version: int
+    ) -> EmployeeView:
+        self._require_manager()
+        if data.date_of_birth:
+            try:
+                rules.date_of_birth(data.date_of_birth, self._ctx.today())
+            except ValueError as exc:
+                raise DomainValidationError(
+                    str(exc), details={"fields": {"date_of_birth": str(exc)}}
+                ) from None
+        async with self._ctx.lock(self._org.id):
+            current = await self._ctx.employees.get(self._org.id, employee_id)
+            if current.version != version:
+                raise ConflictError(
+                    "Someone changed this employee since you opened it. Reload and try again.",
+                    details={"current_version": current.version},
+                )
+            changed = current.model_copy(update=data.model_dump())
+            saved = await self._ctx.employees.update(changed, expected_version=version)
+        return self._view(saved, await self._access(employee_id))
+
+    async def new_link(self, employee_id: uuid.UUID) -> NewLink:
+        """A fresh 24-hour onboarding link; the previous one stops working."""
+        self._require_manager()
+        employee = await self._ctx.employees.get(self._org.id, employee_id)
+        if employee.status != EmployeeStatus.INVITED:
+            raise DomainValidationError("This employee has already completed onboarding.")
+        return await self._issue_link(employee)
+
+    async def resend_welcome(self, employee_id: uuid.UUID) -> EmployeeView:
+        self._require_manager()
+        async with self._ctx.lock(self._org.id):
+            current = await self._ctx.employees.get(self._org.id, employee_id)
+            if current.status != EmployeeStatus.ACTIVE or not current.email:
+                raise DomainValidationError(
+                    "The welcome email goes out once the employee has completed onboarding."
+                )
+            saved = await self._ctx.employees.update(
+                current.model_copy(
+                    update={"welcome_status": WelcomeStatus.PENDING, "welcome_error": None}
+                ),
+                expected_version=current.version,
+            )
+        await queue_welcome(self._queue, self._org.id, employee_id)
+        return self._view(saved, await self._access(employee_id))
+
+    # --- Files ------------------------------------------------------------------------
+
+    async def file(self, employee_id: uuid.UUID, kind: FileKind) -> tuple[bytes, str]:
+        """An uploaded document (photo, Aadhaar, PAN); (content, mime type)."""
+        self._require_manager()
+        employee = await self._ctx.employees.get(self._org.id, employee_id)
+        file_id = getattr(employee, FIELD[kind])
+        if not file_id or self._files is None:
+            raise NotFoundError("No such file for this employee.")
+        content = await self._files.get(file_id, max_bytes=MAX_FILE_BYTES)
+        return content, sniff_mime_type(content) or "application/octet-stream"
+
+    async def id_card(self, employee_id: uuid.UUID) -> bytes:
+        self._require_manager()
+        employee = await self._ctx.employees.get(self._org.id, employee_id)
+        photo = await self._photo(employee)
+        return id_card.render(card_details(self._org, employee), photo)
+
+    async def joining_letter(self, employee_id: uuid.UUID) -> bytes:
+        self._require_manager()
+        employee = await self._ctx.employees.get(self._org.id, employee_id)
+        if employee.status != EmployeeStatus.ACTIVE:
+            raise DomainValidationError("The joining letter is ready once onboarding is complete.")
+        issued = (employee.onboarded_at or utc_now()).date()
+        details = letter_details(self._org, employee, await self._owner_name(), issued_on=issued)
+        return joining_letter.render(details)
+
+    async def _photo(self, employee: Employee) -> bytes | None:
+        if not employee.photo_file_id or self._files is None:
+            return None
+        return await self._files.get(employee.photo_file_id, max_bytes=MAX_PHOTO_BYTES)
+
+    # --- HR settings ------------------------------------------------------------------
+
+    async def settings(self) -> HrSettings:
+        self._require_manager()
+        return await hr_settings(self._db, self._org)
+
+    async def save_settings(self, profile: HrProfile) -> HrSettings:
+        self._require_manager()
+        self._org.hr_profile = profile.model_dump_json(exclude_none=True)
+        await self._db.flush()
+        return await hr_settings(self._db, self._org)
+
+    # --- Helpers ----------------------------------------------------------------------
+
+    def _require_manager(self) -> None:
+        if not self._ctx.is_manager:
+            raise PermissionDeniedError("Only owners and admins can see and manage employees.")
+
+    async def _prefix(self) -> str:
+        if self._org.employee_prefix:
+            return self._org.employee_prefix
+        taken = set(
+            await self._db.scalars(
+                select(Organization.employee_prefix).where(
+                    Organization.employee_prefix.is_not(None)
+                )
+            )
+        )
+        prefix = rules.employee_prefix(self._org.name, taken)
+        self._org.employee_prefix = prefix
+        try:
+            await self._db.commit()  # settled now, whatever happens next
+        except IntegrityError:
+            await self._db.rollback()
+            raise ConflictError("Two organisations picked the same code. Try again.") from None
+        return prefix
+
+    async def _access(self, employee_id: uuid.UUID) -> EmployeeAccess | None:
+        return await self._db.scalar(
+            select(EmployeeAccess).where(
+                EmployeeAccess.organization_id == self._org.id,
+                EmployeeAccess.employee_id == employee_id,
+            )
+        )
+
+    async def _access_by_employee(self) -> dict[uuid.UUID, EmployeeAccess]:
+        rows = await self._db.scalars(
+            select(EmployeeAccess).where(EmployeeAccess.organization_id == self._org.id)
+        )
+        return {a.employee_id: a for a in rows}
+
+    async def _issue_link(self, employee: Employee) -> NewLink:
+        token = new_token()
+        expires = utc_now() + LINK_TTL
+        access = await self._access(employee.id)
+        if access is None:
+            access = EmployeeAccess(
+                organization_id=self._org.id,
+                employee_id=employee.id,
+                employee_code=employee.employee_code,
+                created_by_user_id=self._user_id,
+            )
+            self._db.add(access)
+        access.invite_token_hash = token_hash(token)
+        access.invite_expires_at = expires
+        access.invite_used_at = None
+        await self._db.flush()
+        return NewLink(url=join_url(self._frontend, token), expires_at=expires)
+
+    async def _owner_name(self) -> str | None:
+        owner = await self._db.get(User, self._org.owner_user_id)
+        return owner.name if owner else None
+
+    @staticmethod
+    def _view(e: Employee, access: EmployeeAccess | None) -> EmployeeView:
+        now = utc_now()
+        live = (
+            access is not None
+            and e.status == EmployeeStatus.INVITED
+            and access.invite_token_hash is not None
+            and access.invite_used_at is None
+            and access.invite_expires_at is not None
+            and access.invite_expires_at > now
+        )
+        return EmployeeView(
+            employee=e,
+            link_expires_at=access.invite_expires_at if live and access else None,
+            link_expired=e.status == EmployeeStatus.INVITED and not live,
+            portal_ready=bool(access and access.pin_hash and access.active),
+        )
+
+
+async def hr_settings(db: AsyncSession, org: Organization) -> HrSettings:
+    profile = hr_profile(org.hr_profile)
+    owner = await db.get(User, org.owner_user_id)
+    sign = signatory(profile, owner.name if owner else None, legal_name(org))
+    text = profile.policies_text
+    return HrSettings(
+        profile=profile,
+        policies=text,
+        policies_version=policies_version(text),
+        uses_default_policies=profile.policies is None,
+        signatory_name=sign.name,
+        signatory_title=sign.title,
+    )

@@ -155,11 +155,18 @@ class BodySizeLimitMiddleware:
     """
 
     def __init__(
-        self, app: ASGIApp, *, upload_bytes: int, default_bytes: int = 1024 * 1024
+        self,
+        app: ASGIApp,
+        *,
+        upload_bytes: int,
+        default_bytes: int = 1024 * 1024,
+        wide_uploads: tuple[str, int] | None = None,
     ) -> None:
         self.app = app
         self._upload = upload_bytes + 64 * 1024
         self._default = default_bytes
+        # (path prefix, bytes): a form carrying several files at once (D-048).
+        self._wide = (wide_uploads[0], wide_uploads[1] + 64 * 1024) if wide_uploads else None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -168,6 +175,8 @@ class BodySizeLimitMiddleware:
         headers = {k.lower(): v for k, v in scope.get("headers", [])}
         content_type = headers.get(b"content-type", b"").lower()
         limit = self._upload if content_type.startswith(b"multipart/form-data") else self._default
+        if self._wide and limit == self._upload and scope.get("path", "").startswith(self._wide[0]):
+            limit = max(limit, self._wide[1])
         declared = headers.get(b"content-length")
         if declared is not None and declared.isdigit() and int(declared) > limit:
             await self._refuse(send, limit)

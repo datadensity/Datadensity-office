@@ -20,6 +20,9 @@ PUBLIC = {
     ("GET", f"{API}/health/jobs"),  # counts only, for uptime monitors
     ("GET", f"{API}/auth/google/login"),
     ("GET", f"{API}/reference/finance"),
+    # The onboarding form: the secret one-time token in the path is the credential.
+    ("GET", f"{API}/join/{{token}}"),
+    ("POST", f"{API}/join/{{token}}"),
 }
 # Signing out without a session is harmless and always succeeds.
 IDEMPOTENT_WITHOUT_SESSION = {("POST", f"{API}/auth/logout")}

@@ -1,0 +1,213 @@
+/**
+ * Employees and onboarding (backend D-048). Only owners and admins reach the
+ * employee calls; the join calls are public and the one-time token in the
+ * path is the credential.
+ */
+
+import { ApiError, apiFetch, apiUrl } from "./client";
+import { fieldErrors } from "./errors";
+
+export type EmployeeStatus = "INVITED" | "ACTIVE";
+export type Gender = "FEMALE" | "MALE" | "OTHER";
+export type WelcomeStatus = "PENDING" | "SENT" | "FAILED";
+export type FileKind = "photo" | "aadhaar_front" | "aadhaar_back" | "pan";
+
+export const GENDERS: readonly { value: Gender; label: string }[] = [
+  { value: "FEMALE", label: "Female" },
+  { value: "MALE", label: "Male" },
+  { value: "OTHER", label: "Other" },
+];
+
+export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+
+export const FILE_LABEL: Record<FileKind, string> = {
+  photo: "Photo",
+  aadhaar_front: "Aadhaar (front)",
+  aadhaar_back: "Aadhaar (back)",
+  pan: "PAN card",
+};
+
+export interface Employee {
+  id: string;
+  version: number;
+  status: EmployeeStatus;
+  employee_code: string;
+  name: string;
+  designation: string;
+  department: string | null;
+  joining_date: string | null;
+  email: string | null;
+  phone: string | null;
+  date_of_birth: string | null;
+  gender: Gender | null;
+  blood_group: string | null;
+  father_or_spouse_name: string | null;
+  current_address: string | null;
+  permanent_address: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_relation: string | null;
+  emergency_contact_phone: string | null;
+  pan: string | null;
+  aadhaar_last4: string | null;
+  bank_account_name: string | null;
+  bank_account_number: string | null;
+  bank_ifsc: string | null;
+  /** The uploaded documents that exist. */
+  files: FileKind[];
+  onboarded_at: string | null;
+  policies_accepted_at: string | null;
+  policies_version: string | null;
+  welcome_status: WelcomeStatus | null;
+  welcome_sent_at: string | null;
+  welcome_error: string | null;
+  notes: string | null;
+  /** While an unused onboarding link is valid. */
+  link_expires_at: string | null;
+  /** Invited, and the last link ran out (or there is none): make a new one. */
+  link_expired: boolean;
+  portal_ready: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OnboardingLink {
+  url: string;
+  expires_at: string;
+}
+
+export interface EmployeeCreateInput {
+  name: string;
+  designation: string;
+  department?: string;
+  joining_date?: string;
+}
+
+/** Everything a manager may correct. Empty strings clear a field. */
+export interface EmployeeUpdateInput extends EmployeeCreateInput {
+  version: number;
+  email?: string;
+  phone?: string;
+  date_of_birth?: string;
+  gender?: Gender;
+  blood_group?: string;
+  father_or_spouse_name?: string;
+  current_address?: string;
+  permanent_address?: string;
+  emergency_contact_name?: string;
+  emergency_contact_relation?: string;
+  emergency_contact_phone?: string;
+  pan?: string;
+  bank_account_name?: string;
+  bank_account_number?: string;
+  bank_ifsc?: string;
+  notes?: string;
+}
+
+export interface HrProfile {
+  policies: string | null;
+  signatory_name: string | null;
+  signatory_title: string | null;
+}
+
+export interface HrSettings {
+  profile: HrProfile;
+  /** What new employees see: the saved text, or the starting template. */
+  policies: string;
+  policies_version: string;
+  uses_default_policies: boolean;
+  signatory_name: string;
+  signatory_title: string;
+}
+
+const base = (orgId: string) => `/organizations/${orgId}`;
+const employee = (orgId: string, id: string) => `${base(orgId)}/employees/${id}`;
+
+export const hrApi = {
+  employees: (orgId: string) => apiFetch<Employee[]>(`${base(orgId)}/employees`),
+  employee: (orgId: string, id: string) => apiFetch<Employee>(employee(orgId, id)),
+  create: (orgId: string, input: EmployeeCreateInput, key: string) =>
+    apiFetch<{ employee: Employee; link: OnboardingLink }>(`${base(orgId)}/employees`, {
+      method: "POST",
+      json: input,
+      headers: { "Idempotency-Key": key },
+    }),
+  update: (orgId: string, id: string, input: EmployeeUpdateInput) =>
+    apiFetch<Employee>(employee(orgId, id), { method: "PUT", json: input }),
+  newLink: (orgId: string, id: string) =>
+    apiFetch<OnboardingLink>(`${employee(orgId, id)}/link`, { method: "POST" }),
+  resendWelcome: (orgId: string, id: string) =>
+    apiFetch<Employee>(`${employee(orgId, id)}/welcome`, { method: "POST" }),
+  settings: (orgId: string) => apiFetch<HrSettings>(`${base(orgId)}/hr/settings`),
+  saveSettings: (orgId: string, profile: HrProfile) =>
+    apiFetch<HrSettings>(`${base(orgId)}/hr/settings`, { method: "PUT", json: profile }),
+
+  /** For <img>/<iframe>: the browser sends the session cookie (same site). */
+  fileUrl: (orgId: string, id: string, kind: FileKind) =>
+    apiUrl(`${employee(orgId, id)}/files/${kind}`),
+  idCardUrl: (orgId: string, id: string, download = false) =>
+    apiUrl(`${employee(orgId, id)}/id-card`, download ? { download: "true" } : undefined),
+  joiningLetterUrl: (orgId: string, id: string) => apiUrl(`${employee(orgId, id)}/joining-letter`),
+};
+
+// --- The public onboarding form ------------------------------------------------------
+
+export interface OnboardingInfo {
+  organization: string;
+  name: string;
+  designation: string;
+  department: string | null;
+  joining_date: string | null;
+  expires_at: string;
+  policies: string;
+  policies_version: string;
+}
+
+export interface OnboardingInput {
+  email: string;
+  phone: string;
+  date_of_birth: string;
+  gender: Gender;
+  blood_group?: string;
+  father_or_spouse_name?: string;
+  current_address: string;
+  /** Leave out when it is the same as the current address. */
+  permanent_address?: string;
+  emergency_contact_name: string;
+  emergency_contact_relation: string;
+  emergency_contact_phone: string;
+  pan: string;
+  aadhaar_number: string;
+  bank_account_name?: string;
+  bank_account_number?: string;
+  bank_ifsc?: string;
+  pin: string;
+  consent: boolean;
+  accept_policies: boolean;
+  policies_version: string;
+}
+
+export type OnboardingFiles = Partial<Record<FileKind, File>>;
+
+export const joinApi = {
+  open: (token: string) => apiFetch<OnboardingInfo>(`/join/${encodeURIComponent(token)}`),
+  submit: (token: string, input: OnboardingInput, files: OnboardingFiles) => {
+    const form = new FormData();
+    form.set("data", JSON.stringify(input));
+    for (const [kind, file] of Object.entries(files)) if (file) form.set(kind, file);
+    return apiFetch<{ employee_code: string; email: string }>(
+      `/join/${encodeURIComponent(token)}`,
+      { method: "POST", form },
+    );
+  },
+};
+
+/**
+ * Field messages from an HR 422, keyed by field name: business rules send
+ * details.fields ({field: message}; "form" for the whole form), request-shape
+ * errors send details.errors (see fieldErrors).
+ */
+export function hrFieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.status !== 422) return {};
+  const fields = (error.body.details.fields ?? {}) as Record<string, string>;
+  return { ...fieldErrors(error), ...fields };
+}

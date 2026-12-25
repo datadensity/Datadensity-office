@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BackgroundWorkPanel } from "@/components/maintenance/background-work-panel";
 import { BackupsPanel } from "@/components/maintenance/backups-panel";
 import { IntegrityPanel } from "@/components/maintenance/integrity-panel";
+import { HrSettingsPanel } from "@/components/organization/hr-settings-panel";
 import { ApprovalPolicyPanel } from "@/components/organization/approval-policy-panel";
 import { InvoiceDetailsPanel } from "@/components/organization/invoice-details-panel";
 import { MyChannelsPanel } from "@/components/organization/my-channels-panel";
@@ -58,6 +59,7 @@ export function SettingsView() {
           </div>
         </Panel>
         <InvoiceDetailsPanel key={`invoice-${org.version}`} />
+        {editable && org.spreadsheet_url && <HrSettingsPanel />}
         {editable && org.spreadsheet_url && (
           <>
             <BackupsPanel />

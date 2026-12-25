@@ -24,7 +24,7 @@ from app.core.errors import AuthenticationError, ExternalServiceError
 from app.core.security import InvalidSignedValue, Signer, new_token, pkce_pair
 from app.db.base import utc_now
 from app.db.models import User
-from app.integrations.gmail import GMAIL_READONLY_SCOPE
+from app.integrations.gmail import GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE
 from app.integrations.google_oauth import (
     DRIVE_FILE_SCOPE,
     LOGIN_SCOPES,
@@ -151,7 +151,7 @@ class AuthService:
         extra = {
             OAuthPurpose.LOGIN: (),
             OAuthPurpose.CONNECT_GOOGLE: (DRIVE_FILE_SCOPE,),
-            OAuthPurpose.CONNECT_GMAIL: (DRIVE_FILE_SCOPE, GMAIL_READONLY_SCOPE),
+            OAuthPurpose.CONNECT_GMAIL: (DRIVE_FILE_SCOPE, GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE),
         }[purpose]
         url = self._google.authorization_url(
             state=state,
@@ -235,7 +235,7 @@ class AuthService:
             raise OAuthError(OAuthErrorCode.WRONG_ACCOUNT)
         required = {DRIVE_FILE_SCOPE}
         if flow.purpose == OAuthPurpose.CONNECT_GMAIL:
-            required.add(GMAIL_READONLY_SCOPE)
+            required |= {GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE}
         if not required <= tokens.scopes:
             raise OAuthError(OAuthErrorCode.SCOPE_DENIED)
         if not tokens.refresh_token:
