@@ -187,7 +187,7 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Edit a submitted record's sheet row by hand, then approve → refused as outdated.
 
 **6. Channels**
-- [ ] Gmail: Integrations → Channels → Connect Gmail. Email yourself a PDF invoice → after **Check now** it is in Documents and the Inbox.
+- [ ] Gmail: Integrations → Channels → Connect Gmail. Email yourself a PDF invoice → after **Check now** it is in Documents and the Inbox. Both ways count: from another address, or from the mailbox to itself (Gmail marks it Sent and Inbox). Mail sent only to others is never read.
 - [ ] Production only, Slack: Add to Slack. DM the app a bill and "what is overdue?" → filed and answered. An approval request arrives as a DM with buttons; pressing Approve applies it.
 - [ ] Production only, WhatsApp: connect the number, link your own number in Settings → Your channels. Send a receipt photo and a question → filed and answered.
 

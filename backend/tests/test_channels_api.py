@@ -428,12 +428,20 @@ def test_gmail_sync_takes_finance_mail_only(client, google, google_apis, base, o
     # Later mail arrives; "Sync now" picks it up from the saved history.
     google_apis.add_mail("m3", sender="friend@example.org", subject="Lunch?")
     google_apis.add_mail("m4", sender="ada@example.com", subject="Paid the electricity bill")
+    # Mail sent to one's own address is in the inbox too (SENT + INBOX): it counts.
+    # Mail sent only to others (SENT), such as the app's own emails, never does.
+    google_apis.add_mail(
+        "m5", sender="ada@example.com", subject="Invoice 7 to myself", labels=("SENT", "INBOX")
+    )
+    google_apis.add_mail("m6", sender="ada@example.com", subject="Invoice 8", labels=("SENT",))
     assert client.post(f"{base}/channels/gmail/sync").status_code == 202
     jobs()
     subjects = {m["subject"] for m in client.get(f"{base}/messages", params={"show": "all"}).json()}
     ignored = client.get(f"{base}/messages", params={"show": "ignored"}).json()
     assert "Lunch?" not in subjects | {m["subject"] for m in ignored}
     assert "Paid the electricity bill" in subjects | {m["subject"] for m in ignored}
+    assert "Invoice 7 to myself" in subjects | {m["subject"] for m in ignored}
+    assert "Invoice 8" not in subjects | {m["subject"] for m in ignored}
     (conn,) = client.get(f"{base}/channels").json()["connections"]
     assert conn["channel"] == "GMAIL" and conn["last_sync_at"] and conn["last_error"] is None
 

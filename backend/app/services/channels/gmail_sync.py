@@ -29,7 +29,15 @@ GMAIL_SYNC = "gmail_sync"
 FIRST_SYNC_QUERY = "in:inbox newer_than:2d"
 FIRST_SYNC_LIMIT = 25
 SYNC_LIMIT = 50
-SKIP_LABELS = frozenset({"SENT", "DRAFT", "SPAM", "TRASH", "CHAT"})
+SKIP_LABELS = frozenset({"DRAFT", "SPAM", "TRASH", "CHAT"})
+
+
+def skipped(labels: tuple[str, ...]) -> bool:
+    """Drafts, spam, bin and chats never count. Sent mail counts only when it also
+    reached the inbox: a message someone sends to their own address carries both
+    SENT and INBOX, while the mailbox's outgoing mail (welcome emails, payslips)
+    carries SENT only."""
+    return bool(SKIP_LABELS.intersection(labels)) or ("SENT" in labels and "INBOX" not in labels)
 
 
 async def queue_sync(queue: JobQueue, organization_id: uuid.UUID) -> uuid.UUID:
@@ -87,7 +95,7 @@ class GmailSync:
                 taken = 0
                 for message_id in ids:
                     m = await gmail.message(message_id)
-                    if SKIP_LABELS.intersection(m.label_ids):
+                    if skipped(m.label_ids):
                         continue
                     if await self._relevant(org_id, m):
                         await enqueue_message(self._queue, org_id, to_incoming(m))
