@@ -49,6 +49,8 @@ from app.services.hr.claim_notice import ReimbursementNoticeJob
 from app.services.hr.employees import EMPLOYEE_RELIEVING, EMPLOYEE_WELCOME
 from app.services.hr.files import EmployeeFiles
 from app.services.hr.handle import HrHandle, HrUnavailable
+from app.services.hr.payroll import PAYSLIP_EMAIL
+from app.services.hr.payslip_notice import PayslipEmailJob
 from app.services.hr.reimbursements import REIMBURSEMENT_NOTICE
 from app.services.hr.relieving import EmployeeRelievingJob
 from app.services.hr.welcome import EmployeeWelcomeJob
@@ -213,6 +215,9 @@ class Runtime:
                     self.open_hr, self.workspace.api, frontend_url=frontend
                 ),
                 EMPLOYEE_RELIEVING: EmployeeRelievingJob(
+                    self.open_hr, self.workspace.api, frontend_url=frontend
+                ),
+                PAYSLIP_EMAIL: PayslipEmailJob(
                     self.open_hr, self.workspace.api, frontend_url=frontend
                 ),
                 ACCOUNTING_SYNC: AccountingSyncJob(

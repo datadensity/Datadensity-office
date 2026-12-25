@@ -50,6 +50,7 @@ npx tsc --noEmit && npm run lint && npm run build
 | Employees: Aadhaar/PAN/PIN rules, E-ID card, onboarding link to welcome email, expired and replaced links, changed policies, members kept out | `test_employees.py` |
 | Employee portal and reimbursements: code + PIN sign-in, scoped cookie, lockout and reset link, PIN change signs out other devices, claim → approve → expense → pay with bank balance and emails, reject, withdraw, privacy between employees, members kept out | `test_reimbursements.py` |
 | Salary and offboarding: salary required and shown in the portal, exit rules, leaving then relieved on the day (EXITED, letter emailed, sheet), a moved or cancelled exit's old job does nothing, read-only portal, access ending after 90 days, relieving letter wording | `test_offboarding.py` |
+| Salary and TDS: the year's tax at the worked examples (rebate edge, marginal relief, surcharge relief), pro-rating and components, monthly TDS spreading and catch-up, a run month by month (draft rules, held / not held with a reason, unpaid leave and additions, approve books net pay and TDS, pay and payslip emails, challan, register, sheet, portal payslips), opening figures | `test_payroll.py` |
 | Pilot feedback and usage report | `test_feedback.py` |
 | Google API clients, connected integrations | `test_google_api.py`, `test_integrations.py` |
 
@@ -152,6 +153,16 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] In the portal: a notice about the last day, no New claim, Relieving letter downloads; old claims still show.
 - [ ] Owner side: their waiting claim can still be approved and paid.
 - [ ] Another employee: Offboard… with a future day, then Cancel exit → Active again; nothing is sent on that day.
+
+**2e. Salary and TDS**
+- [ ] Settings → HR: Basic 50, HRA 20, Special shows 30%. Change and save; change back.
+- [ ] An employee with a joining date and salary (e.g. 3,00,000 a month) → their page → Earlier this tax year → Add a previous employer's salary and TDS if any.
+- [ ] HR → Payroll → Start <month> → each employee with paid days, gross, TDS and status. Anyone left out is listed with the reason.
+- [ ] Edit a payslip: 2 unpaid days and a 10,000 bonus → gross changes. TDS → Don't hold without a reason → refused; with a reason → "TDS not held", the worked-out amount still shown.
+- [ ] Approve → Expenses has "Salaries for <month>: net pay" and, if TDS was held, "TDS on salaries…" (both Salaries and benefits).
+- [ ] Mark salaries paid from HDFC → the passbook shows it; each employee gets "Your payslip for <month>" with the PDF; the payslip is in their Drive folder; the portal lists it.
+- [ ] Record challan with a BSR code and serial → the TDS expense reads paid; the runs list says Deposited.
+- [ ] Next month → the employee whose TDS was not held gets more TDS this month. TDS register → months held / not held per employee, the reason, the challan.
 
 **3. Documents and AI**
 - [ ] Documents: upload a real PDF bill → status moves to "needs review" within a minute.

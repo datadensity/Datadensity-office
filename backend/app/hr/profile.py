@@ -1,14 +1,17 @@
 """HR settings of an organisation (D-048): the policies a new employee accepts
-in the onboarding form, and who signs the joining letter. Stored as JSON in
+in the onboarding form, who signs the joining letter, and how payslips split
+the salary into components (D-051). Stored as JSON in
 `organizations.hr_profile`, like the invoice details (D-043)."""
 
 import hashlib
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 MAX_POLICIES = 20_000
+DEFAULT_BASIC_PERCENT = 50
+DEFAULT_HRA_PERCENT = 20
 
 
 def _blank_to_none(value: object) -> object:
@@ -44,6 +47,24 @@ class HrProfile(BaseModel):
     policies: Policies = None  # None: DEFAULT_POLICIES
     signatory_name: Short = None  # None: the owner's name
     signatory_title: Short = None  # e.g. "Director"; None: "Authorised signatory"
+    # Payslip components (D-051): Basic and HRA as a share of the month's
+    # regular pay; Special allowance is the rest. None: the defaults.
+    basic_percent: int | None = Field(default=None, ge=1, le=100)
+    hra_percent: int | None = Field(default=None, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def _split_fits(self) -> "HrProfile":
+        if self.basic + self.hra > 100:
+            raise ValueError("Basic and HRA together can be at most 100%")
+        return self
+
+    @property
+    def basic(self) -> int:
+        return DEFAULT_BASIC_PERCENT if self.basic_percent is None else self.basic_percent
+
+    @property
+    def hra(self) -> int:
+        return DEFAULT_HRA_PERCENT if self.hra_percent is None else self.hra_percent
 
     @property
     def policies_text(self) -> str:

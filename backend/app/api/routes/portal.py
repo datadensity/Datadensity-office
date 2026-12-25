@@ -10,6 +10,8 @@ GET    /portal/reimbursements                  my claims
 POST   /portal/reimbursements                  multipart: `data` (JSON) + optional `receipt`
 POST   /portal/reimbursements/{id}/withdraw
 GET    /portal/reimbursements/{id}/receipt
+GET    /portal/payslips                        my payslips of paid months (D-051)
+GET    /portal/payslips/{id}/pdf
 GET    /portal/pin-reset/{token}               public: whose PIN a reset link is for
 POST   /portal/pin-reset/{token}               public: set the new PIN {pin}
 """
@@ -37,21 +39,24 @@ from app.api.schemas.hr import (
     PortalSignIn,
     WithdrawIn,
 )
+from app.api.schemas.payroll import PortalPayslipOut
 from app.core.config import Settings
 from app.core.errors import AuthenticationError, DomainValidationError, NotFoundError
 from app.core.rate_limit import RateLimit
 from app.db.base import utc_now
 from app.db.models import User
-from app.hr import id_card, joining_letter, relieving_letter, rules
+from app.hr import id_card, joining_letter, payslip, relieving_letter, rules
 from app.services.hr.documents import (
     MAX_PHOTO_BYTES,
     card_details,
     legal_name,
     letter_details,
+    payslip_details,
     relieving_details,
 )
 from app.services.hr.handle import HrHandle, HrUnavailable
 from app.services.hr.inputs import ClaimInput
+from app.services.hr.payroll import employee_payslips
 from app.services.hr.portal import (
     INVALID_RESET,
     SESSION_TTL,
@@ -280,6 +285,38 @@ async def my_receipt(
         content,
         media_type=mime,
         headers={**_private(settings), "Content-Disposition": "inline; filename=receipt"},
+    )
+
+
+# --- Payslips (D-051) -----------------------------------------------------------------------
+
+
+@router.get("/payslips", response_model=list[PortalPayslipOut])
+async def my_payslips(request: Request, who: Who) -> list[PortalPayslipOut]:
+    async with _hr(request, who) as h:
+        await EmployeeClaims(h.ctx, h.files, who.employee_id).employee()
+        return [PortalPayslipOut.of(s) for s in await employee_payslips(h.ctx, who.employee_id)]
+
+
+@router.get("/payslips/{payslip_id}/pdf")
+async def my_payslip(
+    payslip_id: uuid.UUID, request: Request, who: Who, settings: SettingsDep
+) -> Response:
+    async with _hr(request, who) as h:
+        e = await EmployeeClaims(h.ctx, h.files, who.employee_id).employee()
+        found = [s for s in await employee_payslips(h.ctx, who.employee_id) if s.id == payslip_id]
+        if not found:
+            raise NotFoundError("No such payslip.")
+        slip = found[0]
+        pdf = payslip.render(payslip_details(h.org, slip, e, h.ctx.base_currency))
+    name = quote(f"Payslip {slip.month} {slip.employee_code}.pdf")
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            **_private(settings),
+            "Content-Disposition": f"attachment; filename*=UTF-8''{name}",
+        },
     )
 
 

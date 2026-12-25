@@ -402,6 +402,23 @@ frontend/src/components/hr/exit-panel.tsx   Offboard…, Leaving (change / cance
 - Flow: Offboard… → the exit fields on the Employees row (still ACTIVE: "leaving") → `employee_access.access_ends_at` = midnight after last day + 90 → job `employee_relieving` queued with `delay` until 18:00 local on the last day (dedupe key per day) → the job checks the day still matches, sets EXITED, files `Relieving letter <code>.pdf` in the employee's folder and emails it.
 - Portal: `EmployeeClaims.working()` refuses new claims and withdrawals after the last working day; `PortalAuth` refuses sign-in and sessions after `access_ends_at`.
 
+## HR, part 4: salary and TDS (D-051)
+
+```text
+app/payroll/tax_tables.py              dated rates per tax year (new regime)
+app/payroll/tax.py                     the year's tax: slabs, rebate + marginal relief, surcharge + relief, cess
+app/payroll/pay.py                     months, pro-rating, components, monthly TDS (pure)
+app/models/payroll.py                  PayrollRun, Payslip, TdsMode (AUTO/CUSTOM/SKIP), TdsStatus (HELD/NIL/NOT_HELD)
+app/hr/payslip.py, payslip_email.py    the payslip PDF and its email (pure)
+app/services/hr/payroll.py             create / edit / refresh / approve / pay / challan / register / opening
+app/services/hr/payslip_notice.py      job payslip_email: file the PDF in Drive, email it
+app/api/routes/payroll.py              /organizations/{id}/payroll…; portal: /portal/payslips
+frontend/src/app/(app)/payroll/        runs, run detail (payslip editor, approve, pay, challan), TDS register
+```
+
+- Flow: Start <month> → a payslip per employee on the rolls (`why_not_in` explains who is left out) → edit unpaid days, additions, TDS decision → Approve (two expenses) → Mark salaries paid (bank payment; `payslip_email` jobs queued before the run is saved) → Record challan (pays the TDS expense).
+- "So far" for a month = approved runs earlier in the tax year + the employee's opening figures.
+
 ## Errors
 
 All error responses share one envelope:

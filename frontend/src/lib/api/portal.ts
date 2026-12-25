@@ -45,7 +45,20 @@ export interface PinResetInfo {
 
 const P = "/portal";
 
+/** A paid payslip as its employee sees it (D-051). */
+export interface PortalPayslip {
+  id: string;
+  month: string;
+  month_label: string;
+  gross: string;
+  tds: string;
+  tds_status: "HELD" | "NIL" | "NOT_HELD";
+  net: string;
+}
+
 export const portalApi = {
+  payslips: () => apiFetch<PortalPayslip[]>(`${P}/payslips`),
+  payslipUrl: (id: string) => apiUrl(`${P}/payslips/${id}/pdf`),
   signIn: (code: string, pin: string) =>
     apiFetch<{ expires_at: string }>(`${P}/session`, { method: "POST", json: { code, pin } }),
   signOut: () => apiFetch<null>(`${P}/session`, { method: "DELETE" }),

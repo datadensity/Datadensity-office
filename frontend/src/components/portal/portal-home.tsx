@@ -13,9 +13,10 @@ import { formatMoney } from "@/lib/money";
 import { useResource } from "@/lib/use-resource";
 import { PortalProblem } from "./portal-problem";
 
-/** What a signed-in employee sees: their details, documents and claims. */
+/** What a signed-in employee sees: their details, documents, payslips and claims. */
 export function PortalHome({ me }: { me: PortalMe }) {
   const claims = useResource(() => portalApi.claims(), "portal:claims");
+  const payslips = useResource(() => portalApi.payslips(), "portal:payslips");
 
   return (
     <div className="flex flex-col gap-8">
@@ -85,6 +86,45 @@ export function PortalHome({ me }: { me: PortalMe }) {
           />
         </div>
       </section>
+
+      <Panel title="Payslips">
+        {payslips.error ? (
+          <PortalProblem error={payslips.error} />
+        ) : !payslips.data ? (
+          <Loading />
+        ) : payslips.data.length === 0 ? (
+          <p className="text-[13px] text-muted">
+            No payslips yet. Each month&rsquo;s payslip appears here once salaries are paid.
+          </p>
+        ) : (
+          <ul className="-my-5 divide-y divide-line">
+            {payslips.data.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <div className="flex flex-col gap-1">
+                  <span className="text-[13px] text-fg">{p.month_label}</span>
+                  <span className="text-[12px] text-faint">
+                    Gross {formatMoney(p.gross, me.currency)} ·{" "}
+                    {p.tds_status === "HELD"
+                      ? `TDS ${formatMoney(p.tds, me.currency)}`
+                      : "No TDS deducted"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="font-mono text-[13px] text-fg">
+                    {formatMoney(p.net, me.currency)}
+                  </span>
+                  <a
+                    href={portalApi.payslipUrl(p.id)}
+                    className="text-[12px] text-accent hover:underline"
+                  >
+                    Download
+                  </a>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
 
       <Panel
         title="Expense claims"

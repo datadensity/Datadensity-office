@@ -26,7 +26,8 @@ from dataclasses import dataclass
 # · 9 Employees (D-048)
 # · 10 Reimbursements (D-049)
 # · 11 Employees.monthly_gross and exit fields (D-050)
-SCHEMA_VERSION = 11
+# · 12 PayrollRuns, Payslips; Employees.opening_tax_year, opening_gross, opening_tds (D-051)
+SCHEMA_VERSION = 12
 # Bump to re-apply colours, column visibility, labels and tab order to every sheet.
 STYLE_VERSION = 2  # 2: black text everywhere
 SPREADSHEET_TITLE = "LedgerPilot Finance DB"
@@ -64,7 +65,7 @@ def _tab(name: str, sheet_id: int, *fields: str, shown: tuple[str, ...] = ()) ->
     return TabSchema(name, columns, sheet_id, shown=shown)
 
 
-UPPER_WORDS = {"id": "ID", "ifsc": "IFSC", "pan": "PAN"}
+UPPER_WORDS = {"id": "ID", "ifsc": "IFSC", "pan": "PAN", "tds": "TDS", "bsr": "BSR", "hra": "HRA"}
 
 
 def column_label(key: str) -> str:
@@ -258,6 +259,9 @@ TABS: tuple[TabSchema, ...] = (
         "relieving_status",
         "relieving_sent_at",
         "relieving_error",
+        "opening_tax_year",
+        "opening_gross",
+        "opening_tds",
         shown=(
             "status",
             "employee_code",
@@ -305,6 +309,94 @@ TABS: tuple[TabSchema, ...] = (
             "decided_by",
             "decision_note",
             "paid_at",
+        ),
+    ),
+    _tab(
+        "PayrollRuns",
+        124,
+        "month",
+        "tax_year",
+        "employee_count",
+        "total_gross",
+        "total_tds",
+        "total_net",
+        "currency",
+        "tds_due_date",
+        "approved_at",
+        "approved_by",
+        "salary_expense_id",
+        "tds_expense_id",
+        "paid_at",
+        "payment_reference",
+        "challan_bsr_code",
+        "challan_serial",
+        "challan_date",
+        "challan_amount",
+        "challan_recorded_at",
+        "note",
+        shown=(
+            "status",
+            "month",
+            "employee_count",
+            "total_gross",
+            "total_tds",
+            "total_net",
+            "currency",
+            "tds_due_date",
+            "approved_by",
+            "paid_at",
+            "challan_bsr_code",
+            "challan_serial",
+            "challan_date",
+            "challan_amount",
+        ),
+    ),
+    _tab(
+        "Payslips",
+        125,
+        "run_id",
+        "month",
+        "employee_id",
+        "employee_code",
+        "employee_name",
+        "designation",
+        "pan",
+        "monthly_gross",
+        "days_in_month",
+        "employed_days",
+        "unpaid_days",
+        "paid_days",
+        "basic",
+        "hra",
+        "special",
+        "additions",
+        "gross",
+        "tds_computed",
+        "tds_mode",
+        "tds_reason",
+        "tds",
+        "tds_status",
+        "net",
+        "ytd_gross",
+        "ytd_tds",
+        "projected_annual_gross",
+        "projected_annual_tax",
+        "months_left",
+        "tax_table",
+        "payslip_file_id",
+        "email_status",
+        "email_error",
+        "emailed_at",
+        shown=(
+            "month",
+            "employee_code",
+            "employee_name",
+            "paid_days",
+            "gross",
+            "tds",
+            "tds_status",
+            "tds_reason",
+            "net",
         ),
     ),
     _tab(

@@ -90,6 +90,10 @@ export interface Employee {
   relieving_sent_at: string | null;
   relieving_error: string | null;
   portal_access_ends_at: string | null;
+  /** Salary and TDS earlier in a tax year, before LedgerPilot ran payroll (D-051). */
+  opening_tax_year: number | null;
+  opening_gross: string | null;
+  opening_tds: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -140,6 +144,9 @@ export interface HrProfile {
   policies: string | null;
   signatory_name: string | null;
   signatory_title: string | null;
+  /** Payslip components (D-051); null: the defaults (50 and 20). */
+  basic_percent: number | null;
+  hra_percent: number | null;
 }
 
 export interface HrSettings {
@@ -150,6 +157,9 @@ export interface HrSettings {
   uses_default_policies: boolean;
   signatory_name: string;
   signatory_title: string;
+  /** In effect: Basic and HRA as a share of the month's pay; Special is the rest. */
+  basic_percent: number;
+  hra_percent: number;
 }
 
 const base = (orgId: string) => `/organizations/${orgId}`;

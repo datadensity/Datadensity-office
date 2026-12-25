@@ -27,6 +27,7 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 - The portal cookie `lp_portal` is separate from the app's session, lasts 12 hours, and is scoped to `/api/v1/portal`, so it can't reach any other API route. Tests check that a portal session gets 401 from the app API.
 - PIN reset links are one-time, 24 hours, stored as SHA-256, and replaced when a new one is made. Using one signs out every device.
 - After an exit (D-050) the portal is read-only, and it closes 90 days after the last working day (`employee_access.access_ends_at`): sign-in and existing sessions stop. The message saying so appears only after a correct PIN.
+- Payroll (D-051): owners and admins only. Pay figures on payslips are private fields (the audit log records that they changed, not their values). An employee's portal lists only their own payslips, and only for paid months; a payslip id of anyone else's is a 404.
 - The monthly salary and the exit note are private fields: hidden in the sheet and written to the audit log as "(private)".
 - Employees see only their own claims and receipts (404 otherwise). Receipts are served with `no-store`, `nosniff` and `frame-ancestors` limited to the app.
 

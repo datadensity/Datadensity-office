@@ -61,6 +61,8 @@ class Employee(BaseRecord):
             "email",
             "monthly_gross",
             "exit_note",
+            "opening_gross",
+            "opening_tds",
         }
     )
 
@@ -121,3 +123,9 @@ class Employee(BaseRecord):
     relieving_status: WelcomeStatus | None = None
     relieving_sent_at: datetime | None = None
     relieving_error: str | None = None
+
+    # Payroll (D-051): salary and TDS earlier in `opening_tax_year`, before
+    # LedgerPilot ran payroll (another employer, or earlier months by hand).
+    opening_tax_year: int | None = None
+    opening_gross: Decimal | None = None
+    opening_tds: Decimal | None = None

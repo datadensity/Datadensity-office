@@ -23,6 +23,7 @@ from app.models.expenses import Expense
 from app.models.invoices import Invoice
 from app.models.lines import ExpenseItem, InvoiceItem
 from app.models.messages import Message
+from app.models.payroll import PayrollRun, Payslip
 from app.models.reimbursements import Reimbursement
 from app.services.finance.context import FinanceContext
 from app.storage.locks import LocalWriteLock
@@ -209,5 +210,7 @@ def memory_context(
         bank_transactions=InMemoryRepository[BankTransaction]("BankTransaction"),
         employees=InMemoryRepository[Employee]("Employee"),
         reimbursements=InMemoryRepository[Reimbursement]("Reimbursement"),
+        payroll_runs=InMemoryRepository[PayrollRun]("PayrollRun"),
+        payslips=InMemoryRepository[Payslip]("Payslip"),
         actor=actor,
     )

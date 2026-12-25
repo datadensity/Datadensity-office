@@ -69,6 +69,9 @@ class EmployeeOut(BaseModel):
     relieving_sent_at: datetime | None
     relieving_error: str | None
     portal_access_ends_at: datetime | None
+    opening_tax_year: int | None  # D-051
+    opening_gross: Decimal | None
+    opening_tds: Decimal | None
     created_at: datetime
     updated_at: datetime
 
@@ -108,10 +111,14 @@ class HrSettingsOut(BaseModel):
     uses_default_policies: bool
     signatory_name: str
     signatory_title: str
+    basic_percent: int  # in effect (D-051)
+    hra_percent: int
 
     @classmethod
     def of(cls, s: HrSettings) -> "HrSettingsOut":
         return cls(
+            basic_percent=s.profile.basic,
+            hra_percent=s.profile.hra,
             profile=s.profile,
             policies=s.policies,
             policies_version=s.policies_version,

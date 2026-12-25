@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ApiErrorAlert } from "@/components/finance/api-error-alert";
 import { EmployeeStatus } from "@/components/hr/employee-status";
 import { ExitPanel, portalLastDay } from "@/components/hr/exit-panel";
+import { OpeningPanel } from "@/components/hr/opening-panel";
 import { LinkCard } from "@/components/hr/link-card";
 import { useOrganization } from "@/components/session/session-provider";
 import { Alert } from "@/components/ui/alert";
@@ -144,6 +145,15 @@ export function EmployeeDetail({ id }: { id: string }) {
           </Panel>
 
           {onboarded && <ExitPanel employee={e} onChanged={employee.set} />}
+
+          {onboarded && e.status !== "EXITED" && (
+            <OpeningPanel
+              key={e.version}
+              employee={e}
+              currency={org.base_currency}
+              onChanged={() => void employee.reload()}
+            />
+          )}
 
           {onboarded && (
             <Panel title="E-ID card">

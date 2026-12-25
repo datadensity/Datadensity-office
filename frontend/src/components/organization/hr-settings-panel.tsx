@@ -21,7 +21,7 @@ export function HrSettingsPanel() {
       {settings.data ? (
         <HrSettingsForm
           // Remount after a save so the form compares against the saved values.
-          key={settings.data.policies_version + settings.data.signatory_name + settings.data.signatory_title}
+          key={`${settings.data.policies_version}${settings.data.signatory_name}${settings.data.signatory_title}${settings.data.basic_percent}/${settings.data.hra_percent}`}
           settings={settings.data}
           onSaved={settings.set}
         />
@@ -45,6 +45,8 @@ function HrSettingsForm({
   const [policies, setPolicies] = useState(settings.policies);
   const [name, setName] = useState(settings.profile.signatory_name ?? "");
   const [title, setTitle] = useState(settings.profile.signatory_title ?? "");
+  const [basic, setBasic] = useState(String(settings.basic_percent));
+  const [hra, setHra] = useState(String(settings.hra_percent));
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
@@ -52,7 +54,14 @@ function HrSettingsForm({
   const changed =
     policies.trim() !== settings.policies.trim() ||
     name.trim() !== (settings.profile.signatory_name ?? "") ||
-    title.trim() !== (settings.profile.signatory_title ?? "");
+    title.trim() !== (settings.profile.signatory_title ?? "") ||
+    basic !== String(settings.basic_percent) ||
+    hra !== String(settings.hra_percent);
+  const split = {
+    basic_percent: basic === "" ? null : Number(basic),
+    hra_percent: hra === "" ? null : Number(hra),
+  };
+  const special = 100 - (Number(basic) || 0) - (Number(hra) || 0);
 
   async function save(profile: HrProfile) {
     setPending(true);
@@ -76,6 +85,7 @@ function HrSettingsForm({
       policies: untouched ? null : policies,
       signatory_name: name,
       signatory_title: title,
+      ...split,
     });
   }
 
@@ -127,6 +137,39 @@ function HrSettingsForm({
         </Field>
       </div>
 
+      <div className="flex flex-col gap-3">
+        <span className="text-[11px] uppercase tracking-[0.16em] text-muted">Salary on payslips</span>
+        <div className="grid gap-6 sm:grid-cols-3">
+          <Field label="Basic" htmlFor="hr-basic" hint="% of the month's pay" error={errors.basic_percent}>
+            <Input
+              id="hr-basic"
+              type="number"
+              min={1}
+              max={100}
+              value={basic}
+              onChange={(e) => setBasic(e.target.value)}
+            />
+          </Field>
+          <Field label="HRA" htmlFor="hr-hra" hint="% of the month's pay" error={errors.hra_percent}>
+            <Input
+              id="hr-hra"
+              type="number"
+              min={0}
+              max={100}
+              value={hra}
+              onChange={(e) => setHra(e.target.value)}
+            />
+          </Field>
+          <Field label="Special allowance" htmlFor="hr-special" hint="The rest" error={errors.form}>
+            <Input id="hr-special" value={special >= 0 ? `${special}%` : "—"} disabled />
+          </Field>
+        </div>
+        <p className="text-[12px] text-faint">
+          Only how the payslip splits the salary. Under the new tax regime the split does not change
+          the tax.
+        </p>
+      </div>
+
       <Field
         label="Terms and policies"
         htmlFor="hr-policies"
@@ -152,7 +195,7 @@ function HrSettingsForm({
             variant="ghost"
             disabled={pending}
             onClick={() =>
-              void save({ policies: null, signatory_name: name, signatory_title: title })
+              void save({ policies: null, signatory_name: name, signatory_title: title, ...split })
             }
           >
             Go back to the starting template

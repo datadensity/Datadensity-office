@@ -10,6 +10,7 @@ from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
 from app.hr import rules
 from app.models.employees import ExitReason, Gender
+from app.models.payroll import TdsMode
 from app.models.reimbursements import REIMBURSEMENT_CATEGORIES
 from app.services.finance.inputs import Email, InputModel
 
@@ -260,3 +261,87 @@ class PayInput(InputModel):
     reference: Annotated[
         str | None, BeforeValidator(_blank_to_none), AfterValidator(_optional(_line(50)))
     ] = None
+
+
+# --- Payroll (D-051) -----------------------------------------------------------------------
+
+MAX_ADDITION = Decimal("10000000")  # one crore
+
+
+def _month(value: str) -> str:
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
+        raise ValueError("A month like 2026-04")
+    return value
+
+
+def _half_days(value: Decimal) -> Decimal:
+    if (value * 2) % 1 != 0:
+        raise ValueError("Whole or half days only")
+    return value
+
+
+Reason = Annotated[
+    str | None, BeforeValidator(_blank_to_none), AfterValidator(_optional(_block(500)))
+]
+Rupees = Annotated[Decimal, Field(ge=0, le=MAX_ADDITION, max_digits=12, decimal_places=2)]
+
+
+class NewRunInput(InputModel):
+    month: Annotated[str, AfterValidator(_month)]
+
+
+class AdditionInput(InputModel):
+    label: Annotated[str, AfterValidator(_line(100))]
+    amount: Annotated[Decimal, Field(gt=0, le=MAX_ADDITION, max_digits=12, decimal_places=2)]
+
+
+class PayslipInput(InputModel):
+    """What HR changes on one payslip of a draft run."""
+
+    version: int
+    unpaid_days: Annotated[Decimal, Field(ge=0, le=31), AfterValidator(_half_days)] = Decimal(0)
+    additions: Annotated[list[AdditionInput], Field(max_length=10)] = []
+    tds_mode: TdsMode = TdsMode.AUTO
+    tds_amount: Rupees | None = None  # for CUSTOM
+    tds_reason: Reason = None  # required for CUSTOM and SKIP
+
+    @model_validator(mode="after")
+    def _tds_decision(self) -> Self:
+        if self.tds_mode == TdsMode.CUSTOM and self.tds_amount is None:
+            raise ValueError("Enter the TDS amount to hold")
+        if self.tds_mode != TdsMode.AUTO and (not self.tds_reason or len(self.tds_reason) < 5):
+            raise ValueError("Say in a few words why TDS differs from what was worked out")
+        return self
+
+
+class RunApproveInput(InputModel):
+    version: int
+    note: Notes = None
+
+
+class ChallanInput(InputModel):
+    """The TDS deposit, from the challan counterfoil."""
+
+    version: int
+    bsr_code: Annotated[str, Field(pattern=r"^\d{7}$")]
+    challan_serial: Annotated[str, Field(pattern=r"^\d{5}$")]
+    deposit_date: date
+    amount: Annotated[
+        Decimal, Field(gt=0, le=Decimal("100000000"), max_digits=12, decimal_places=2)
+    ]
+    account_id: UUID | None = None  # the account it was paid from; omit for the default
+
+
+class OpeningInput(InputModel):
+    """Salary and TDS earlier in a tax year, before LedgerPilot ran payroll."""
+
+    version: int
+    tax_year: Annotated[int, Field(ge=2020, le=2100)]
+    gross: Rupees
+    tds: Rupees
+
+    @model_validator(mode="after")
+    def _tds_within(self) -> Self:
+        if self.tds > self.gross:
+            raise ValueError("TDS can't be more than the salary it was deducted from")
+        return self

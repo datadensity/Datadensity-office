@@ -13,6 +13,7 @@ export type SectionId =
   | "banking"
   | "people"
   | "reimbursements"
+  | "payroll"
   | "approvals"
   | "contacts"
   | "integrations"
@@ -118,6 +119,15 @@ export const SECTIONS: readonly Section[] = [
     href: "/reimbursements",
     description:
       "Expenses employees claim in the employee portal. Approve to book them as expenses, then pay them from a bank account.",
+    group: "hr",
+    managersOnly: true,
+  },
+  {
+    id: "payroll",
+    label: "Payroll",
+    href: "/payroll",
+    description:
+      "Monthly salaries and TDS under the new tax regime: payslips, what was held or not, and the challan. Prepared for your CA to check.",
     group: "hr",
     managersOnly: true,
   },
