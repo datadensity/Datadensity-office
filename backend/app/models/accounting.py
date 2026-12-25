@@ -1,6 +1,6 @@
 """Accounting sync records (plan §3.2 AccountingSync tab, §10).
 
-One row per LedgerPilot record and provider: which record it is in the
+One row per Datadensity office record and provider: which record it is in the
 accounting software (`external_ref`, the external ID mapping), whether it got
 there, and a short history of attempts (the sync log). Business records
 themselves are not touched by syncing (decisions.md D-033).
@@ -28,7 +28,7 @@ class SyncStatus(StrEnum):
     PENDING = "PENDING"  # being sent, or the outcome of the last send is unknown
     SYNCED = "SYNCED"
     FAILED = "FAILED"
-    VOIDED = "VOIDED"  # cancelled in LedgerPilot, voided (or deleted) there
+    VOIDED = "VOIDED"  # cancelled in Datadensity office, voided (or deleted) there
 
 
 class SyncStep(BaseModel):

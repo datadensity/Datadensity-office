@@ -1,6 +1,6 @@
 # Testing
 
-How LedgerPilot is tested, and where each part of plan §11 is covered.
+How Datadensity office is tested, and where each part of plan §11 is covered.
 
 ## Running
 
@@ -100,7 +100,7 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Sign in with Google → onboarding opens.
 - [ ] Create the organisation (currency, time zone).
 - [ ] Connect Google Drive (tick the Drive permission) → connected.
-- [ ] Create the spreadsheet → **Ready**. In Drive: folder "LedgerPilot — {name}" with "LedgerPilot Finance DB" and its tabs.
+- [ ] Create the spreadsheet → **Ready**. In Drive: folder "Datadensity office — {name}" with "Datadensity office Finance DB" and its tabs.
 
 **2. Records**
 - [ ] Contacts: add a customer and a vendor. Add the same customer again → duplicate warning.

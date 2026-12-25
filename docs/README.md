@@ -1,4 +1,4 @@
-# LedgerPilot documentation
+# Datadensity office documentation
 
 | Document | What it answers | Update when |
 |---|---|---|
@@ -12,6 +12,7 @@
 | [security.md](security.md) | What is protected, how, and what risks remain? | A control changes or a review finds something. |
 | [operations.md](operations.md) | Something is wrong in production: what do I do? | A procedure, alert or job changes. |
 | [plan.md](plan.md) | The original product plan and its phases. | Scope changes (rare). |
+| [help-book/build.py](help-book/build.py) | The help book for the business owner and their team (a PDF, `Datadensity-Office-Help-Book.pdf`). | A screen, button or workflow the owner uses changes. |
 
 ## Working process
 

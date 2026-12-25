@@ -95,7 +95,7 @@ export function BackupsPanel() {
     >
       <div className="flex flex-col gap-5 text-[13px]">
         {made && (
-          <Alert tone="positive">Backed up. The copy is in your LedgerPilot Drive folder.</Alert>
+          <Alert tone="positive">Backed up. The copy is in your Datadensity office Drive folder.</Alert>
         )}
         {restored && (
           <Alert tone="positive">

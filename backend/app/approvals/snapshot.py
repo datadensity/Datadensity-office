@@ -5,7 +5,7 @@ the approval page and kept for the audit trail) and a fingerprint of the
 content that matters: who, when, what, how much. Status, version, payments and
 timestamps are left out on purpose; they change legitimately after approval.
 
-Versions catch every change made through LedgerPilot; the fingerprint also
+Versions catch every change made through Datadensity office; the fingerprint also
 catches edits made directly in the spreadsheet, which don't bump the version.
 """
 

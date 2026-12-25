@@ -23,7 +23,7 @@ const DESCRIPTION: Record<Channel, string> = {
   GMAIL:
     "Reads new mail in the connected mailbox (read-only). Bills and receipts are filed; members' instructions become drafts.",
   SLACK:
-    "Members message the LedgerPilot app or mention it. Approvers get requests with Approve and Reject buttons.",
+    "Members message the Datadensity office app or mention it. Approvers get requests with Approve and Reject buttons.",
   WHATSAPP:
     "Your WhatsApp Business number. Members send bills, photos and instructions; approvers can decide from WhatsApp.",
 };
@@ -347,7 +347,7 @@ function WhatsAppForm({
         <Field
           label="Approval template"
           htmlFor="wa-template"
-          hint="Optional. Lets LedgerPilot ask approvers outside WhatsApp's 24-hour window"
+          hint="Optional. Lets Datadensity office ask approvers outside WhatsApp's 24-hour window"
         >
           <Input
             id="wa-template"

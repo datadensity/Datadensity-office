@@ -147,7 +147,9 @@ def test_manual_edits_are_read_but_flagged(storage, google_apis):
         report = {
             r.tab: r for r in await check_integrity(ctx.sheets, ctx.spreadsheet_id, ctx.org_id)
         }
-        assert [i.problem for i in report["Invoices"].issues] == ["Edited outside LedgerPilot"]
+        assert [i.problem for i in report["Invoices"].issues] == [
+            "Edited outside Datadensity office"
+        ]
 
     storage(scenario)
 
@@ -170,7 +172,7 @@ def test_bad_rows_are_skipped_and_reported(storage, google_apis):
             r.tab: r for r in await check_integrity(ctx.sheets, ctx.spreadsheet_id, ctx.org_id)
         }
         problems = [i.problem for i in report["Invoices"].issues]
-        assert "Edited outside LedgerPilot" in problems
+        assert "Edited outside Datadensity office" in problems
         assert any(p.startswith("Duplicate id") for p in problems)
 
     storage(scenario)

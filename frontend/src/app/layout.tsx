@@ -10,7 +10,7 @@ const roboto = Roboto({
 });
 
 export const metadata: Metadata = {
-  title: { default: "LedgerPilot", template: "%s · LedgerPilot" },
+  title: { default: "Datadensity office", template: "%s · Datadensity office" },
   description: "Finance operations copilot for startup founders.",
 };
 

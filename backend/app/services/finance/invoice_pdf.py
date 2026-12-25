@@ -225,7 +225,7 @@ def render_invoice_pdf(doc: InvoiceDocument) -> bytes:
         bottomMargin=MARGIN - FRAME_PADDING,
         title=f"{doc.title.title()} {doc.number}",
         author=doc.seller_name,
-        creator="LedgerPilot",
+        creator="Datadensity office",
     )
     story: list = [
         _header(doc),

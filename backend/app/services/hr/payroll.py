@@ -610,7 +610,7 @@ class PayrollService:
 
     async def set_opening(self, employee_id: uuid.UUID, data: OpeningInput) -> Employee:
         """Salary and TDS earlier in a tax year (another employer, or months
-        before LedgerPilot). Used by drafts from now on; approved runs keep
+        before Datadensity office). Used by drafts from now on; approved runs keep
         what they held."""
         self._require_manager()
         async with self._ctx.lock(self._org):

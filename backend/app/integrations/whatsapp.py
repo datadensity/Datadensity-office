@@ -1,4 +1,4 @@
-"""WhatsApp Business Platform (Cloud API) calls LedgerPilot makes (plan §8.3).
+"""WhatsApp Business Platform (Cloud API) calls Datadensity office makes (plan §8.3).
 
 Only the official Business Platform: a business phone number registered in
 Meta's WhatsApp Manager, with a system-user access token. Free-form messages

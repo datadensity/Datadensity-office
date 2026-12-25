@@ -1,4 +1,4 @@
-"""What every Claude call in LedgerPilot shares: the client, the refusal
+"""What every Claude call in Datadensity office shares: the client, the refusal
 fallback and the mapping of SDK errors to plain messages."""
 
 import anthropic

@@ -12,7 +12,7 @@ const STORAGE_HELP: Record<string, string> = {
 
 const MESSAGES: Record<string, string> = {
   organization_busy: "Another change is being saved. Try again in a moment.",
-  network_error: "LedgerPilot can't reach its server. Check your connection and try again.",
+  network_error: "Datadensity office can't reach its server. Check your connection and try again.",
   invalid_request: "Some fields need attention.",
 };
 

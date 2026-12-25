@@ -3,7 +3,7 @@
 A reconcile pass, safe to repeat: it reads the books, works out where every
 file belongs (`app/finance/drive_layout.py`) and makes Drive match: creates
 missing folders, renames party folders, moves files, and saves or refreshes
-invoice PDFs. Files someone moved out of LedgerPilot's folders are left where
+invoice PDFs. Files someone moved out of Datadensity office's folders are left where
 they are.
 
 Folders and PDFs are tagged with app properties (organisation + key), so a
@@ -210,6 +210,6 @@ async def _place(drive: DriveClient, f: DriveFile, target: str, ours: set[str]) 
     if f.parents == (target,):
         return False
     if not set(f.parents) <= ours:
-        return False  # moved out of LedgerPilot's folders by a person: leave it
+        return False  # moved out of Datadensity office's folders by a person: leave it
     await drive.move(f.id, to=target, away_from=tuple(p for p in f.parents if p != target))
     return True

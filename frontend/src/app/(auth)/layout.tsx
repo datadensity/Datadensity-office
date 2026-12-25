@@ -8,7 +8,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
       </header>
       <main className="flex flex-1 items-center justify-center px-6 py-16">{children}</main>
       <footer className="border-t border-line px-6 py-5 text-[11px] text-faint md:px-10">
-        LedgerPilot proposes. You approve.
+        Datadensity office proposes. You approve.
       </footer>
     </div>
   );

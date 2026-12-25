@@ -81,7 +81,7 @@ def signature(organization: str, name: str, title: str) -> list:
         p(title, BODY),
         Spacer(1, 16),
         p(
-            "This letter was issued electronically by LedgerPilot on behalf of the company "
+            "This letter was issued electronically by Datadensity office on behalf of the company "
             "and is valid without a physical signature.",
             SMALL,
         ),

@@ -1,6 +1,6 @@
 # Operations runbook
 
-How to watch LedgerPilot in production, and what to do when something goes wrong (plan §11: monitoring, recovery procedures). Production runs on Render free with Supabase ([setup.md](setup.md) Part B). Each procedure says who can do it: an **operator** (has the Render and Supabase accounts) or an **owner** (of an organisation, in the app).
+How to watch Datadensity office in production, and what to do when something goes wrong (plan §11: monitoring, recovery procedures). Production runs on Render free with Supabase ([setup.md](setup.md) Part B). Each procedure says who can do it: an **operator** (has the Render and Supabase accounts) or an **owner** (of an organisation, in the app).
 
 ## What to watch
 
@@ -54,7 +54,7 @@ Operator equivalent: `UPDATE jobs SET status='QUEUED', attempts=0, run_after=now
 What happens:
 1. The current spreadsheet is backed up first ("… before restore").
 2. A fresh copy of the chosen backup becomes the live spreadsheet. The backup itself stays unchanged.
-3. The previous live spreadsheet is renamed "LedgerPilot Finance DB (replaced …)" and left in the folder. Nothing is deleted.
+3. The previous live spreadsheet is renamed "Datadensity office Finance DB (replaced …)" and left in the folder. Nothing is deleted.
 4. The structure is repaired to the current version.
 5. Accounting sync is **paused**: records sent to Xero after the backup was made are not in the restored map, and would otherwise be sent again. Check Xero, then turn sync on again in Integrations.
 
@@ -63,7 +63,7 @@ Restore at a quiet time. Changes saved by others during the restore may land in 
 To undo a restore, restore the "before restore" backup.
 
 ### The spreadsheet or Drive folder was deleted
-- **In the Drive bin (30 days):** the owner restores it from the bin in Google Drive. LedgerPilot finds it again (Integrations shows it ready).
+- **In the Drive bin (30 days):** the owner restores it from the bin in Google Drive. Datadensity office finds it again (Integrations shows it ready).
 - **Gone:** the owner restores the newest backup (above). Backups are separate files in the same folder. If the whole folder is gone, ask Google Workspace admin recovery, or use a downloaded `.xlsx` copy (next item) imported into a new spreadsheet after **Repair**.
 - **Off-Google copy:** Settings → Backups → "download the live spreadsheet" (or **Download** on a backup) saves an `.xlsx`. Suggest owners keep a monthly one.
 

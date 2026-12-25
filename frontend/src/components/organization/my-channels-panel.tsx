@@ -10,7 +10,7 @@ import { channelsApi } from "@/lib/api/channels";
 import { useResource } from "@/lib/use-resource";
 
 /**
- * The member's own addresses on the channels: LedgerPilot takes instructions
+ * The member's own addresses on the channels: Datadensity office takes instructions
  * only from addresses linked to a member. Slack links itself by email;
  * a WhatsApp number is added here.
  */
@@ -56,8 +56,8 @@ export function MyChannelsPanel() {
             <span className="text-fg">Slack</span>
             <span className="text-[12px] text-muted">
               {slack
-                ? "Linked. Message the LedgerPilot app, or mention it in a channel."
-                : "Links itself the first time you message the LedgerPilot app, by your email."}
+                ? "Linked. Message the Datadensity office app, or mention it in a channel."
+                : "Links itself the first time you message the Datadensity office app, by your email."}
             </span>
           </div>
         )}

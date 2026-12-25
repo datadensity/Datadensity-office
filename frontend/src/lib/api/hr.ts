@@ -90,7 +90,7 @@ export interface Employee {
   relieving_sent_at: string | null;
   relieving_error: string | null;
   portal_access_ends_at: string | null;
-  /** Salary and TDS earlier in a tax year, before LedgerPilot ran payroll (D-051). */
+  /** Salary and TDS earlier in a tax year, before Datadensity office ran payroll (D-051). */
   opening_tax_year: number | null;
   opening_gross: string | null;
   opening_tds: string | null;

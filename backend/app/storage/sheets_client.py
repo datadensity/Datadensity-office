@@ -1,4 +1,4 @@
-"""Google Sheets v4: thin typed wrapper over the REST endpoints LedgerPilot uses.
+"""Google Sheets v4: thin typed wrapper over the REST endpoints Datadensity office uses.
 
 All values are written with valueInputOption=RAW: text stays text, and a cell
 starting with "=" is stored literally, never evaluated as a formula. All values

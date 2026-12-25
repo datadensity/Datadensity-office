@@ -84,5 +84,6 @@ def table_for(tax_year: int) -> TaxTable:
         return TAX_TABLES[tax_year]
     except KeyError:
         raise NoTaxTable(
-            f"Tax rates for {tax_year}-{(tax_year + 1) % 100:02d} are not in LedgerPilot yet."
+            f"Tax rates for {tax_year}-{(tax_year + 1) % 100:02d} "
+            "are not in Datadensity office yet."
         ) from None

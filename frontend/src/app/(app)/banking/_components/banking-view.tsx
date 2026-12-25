@@ -39,7 +39,7 @@ export function BankingView() {
         <ApiErrorAlert error={accounts.error} />
         <EmptyState
           title="No accounts yet"
-          description="Add your bank accounts (e.g. HDFC Current) and a Cash account. Then every payment you record lands in an account, and LedgerPilot keeps each balance up to date, like a passbook."
+          description="Add your bank accounts (e.g. HDFC Current) and a Cash account. Then every payment you record lands in an account, and Datadensity office keeps each balance up to date, like a passbook."
           action={
             manager && (
               <ButtonLink href="/banking/accounts/new" variant="secondary">

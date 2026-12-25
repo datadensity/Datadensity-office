@@ -1,6 +1,6 @@
-# LedgerPilot
+# Datadensity office
 
-AI-powered finance operations copilot for startup founders. Invoices, bills and receipts arrive through the channels founders already use; LedgerPilot extracts, validates and proposes the financial operation, and nothing is recorded until a person approves it.
+AI-powered finance operations copilot for startup founders. Invoices, bills and receipts arrive through the channels founders already use; Datadensity office extracts, validates and proposes the financial operation, and nothing is recorded until a person approves it.
 
 ## Repository
 

@@ -212,7 +212,7 @@ class GoogleApi:
                 raise GoogleNotFound("Google file not found", status_code=404)
             if res.status_code == 403:
                 raise GooglePermissionDenied(
-                    "LedgerPilot does not have access to this Google file", status_code=403
+                    "Datadensity office does not have access to this Google file", status_code=403
                 )
             if res.status_code >= 400:
                 logger.warning(

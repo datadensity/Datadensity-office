@@ -6,7 +6,7 @@ fields follow Xero's published OpenAPI spec (xero_accounting.yaml,
 xero-identity.yaml). Creates carry an `Idempotency-Key`, so a retried request
 never makes a second invoice.
 
-Sales invoices are `ACCREC`, LedgerPilot's expenses are supplier bills
+Sales invoices are `ACCREC`, Datadensity office's expenses are supplier bills
 (`ACCPAY`). Lines are sent tax-exclusive with an account code and a tax type.
 """
 
@@ -61,7 +61,7 @@ def _decimal(value: Any) -> Decimal | None:
 
 
 def _amount(value: Decimal) -> float:
-    # Xero takes JSON numbers; LedgerPilot's amounts have at most 4 decimals.
+    # Xero takes JSON numbers; Datadensity office's amounts have at most 4 decimals.
     return float(value)
 
 
@@ -134,7 +134,7 @@ class XeroAdapter:
 
     async def disconnect(self, access_token: str, refresh_token: str, tenant: Tenant) -> None:
         """Remove this tenant's connection, then revoke the grant. Best effort:
-        LedgerPilot forgets the tokens either way."""
+        Datadensity office forgets the tokens either way."""
         try:
             await self._send(
                 "DELETE", f"{CONNECTIONS_URL}/{tenant.connection_id}", access_token, tenant=None

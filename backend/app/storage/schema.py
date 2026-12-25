@@ -1,4 +1,4 @@
-"""The layout of each organisation's "LedgerPilot Finance DB" spreadsheet (plan §3.2).
+"""The layout of each organisation's "Datadensity office Finance DB" spreadsheet (plan §3.2).
 
 Rules (decisions.md D-015):
 - The repository finds columns by header name, so users may reorder columns.
@@ -30,9 +30,9 @@ from dataclasses import dataclass
 SCHEMA_VERSION = 12
 # Bump to re-apply colours, column visibility, labels and tab order to every sheet.
 STYLE_VERSION = 2  # 2: black text everywhere
-SPREADSHEET_TITLE = "LedgerPilot Finance DB"
-FOLDER_NAME_PREFIX = "LedgerPilot"
-PROTECTION_DESCRIPTION = "Managed by LedgerPilot. Edits here may be overwritten or flagged."
+SPREADSHEET_TITLE = "Datadensity office Finance DB"
+FOLDER_NAME_PREFIX = "Datadensity office"
+PROTECTION_DESCRIPTION = "Managed by Datadensity office. Edits here may be overwritten or flagged."
 
 ROW_HASH = "row_hash"
 COMMON_HEAD = ("id", "organization_id", "version", "status", "source", "external_id")

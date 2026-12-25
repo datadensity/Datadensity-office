@@ -112,7 +112,7 @@ export function RunDetail({ id }: { id: string }) {
           {r.status !== "DRAFT" && <Challan detail={d} onChanged={detail.set} />}
           <Panel title="How TDS is worked out">
             <p className="text-[12px] leading-relaxed text-muted">
-              New tax regime. Each month LedgerPilot projects the year&rsquo;s salary, works out the
+              New tax regime. Each month Datadensity office projects the year&rsquo;s salary, works out the
               tax (standard deduction ₹75,000, rebate up to ₹12 lakh, surcharge and 4% cess), takes
               off what was already held, and spreads the rest over the months left. A month without
               TDS is caught up later. Prepared for your CA to check.

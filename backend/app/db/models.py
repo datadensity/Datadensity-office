@@ -326,7 +326,7 @@ class AccountingConnection(Base):
     """An organisation's accounting software (plan §10; decisions.md D-033).
 
     One per organisation. `tenant_id` is the organisation inside the provider
-    (a Xero tenant); it can be connected to one LedgerPilot organisation only.
+    (a Xero tenant); it can be connected to one Datadensity office organisation only.
     Tokens are encrypted. Xero issues a new refresh token at every refresh, so
     the stored one is replaced each time. The external ID mapping and the sync
     log are in the organisation's spreadsheet (AccountingSync tab).

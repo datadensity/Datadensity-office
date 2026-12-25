@@ -23,7 +23,7 @@ export function PeopleView() {
     return (
       <EmptyState
         title="No employees yet"
-        description="Add an employee by name and role. LedgerPilot makes a link that works once, for 24 hours; you send it to them. They fill in their details, upload their Aadhaar, PAN and a photo, accept the company policies, and get a welcome email with their joining letter and E-ID card."
+        description="Add an employee by name and role. Datadensity office makes a link that works once, for 24 hours; you send it to them. They fill in their details, upload their Aadhaar, PAN and a photo, accept the company policies, and get a welcome email with their joining letter and E-ID card."
         action={add}
       />
     );

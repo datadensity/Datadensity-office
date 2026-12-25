@@ -98,7 +98,7 @@ function HrSettingsForm({
       </p>
       {settings.uses_default_policies && (
         <Alert>
-          This is LedgerPilot&rsquo;s starting template, written for Indian companies. Have it
+          This is Datadensity office&rsquo;s starting template, written for Indian companies. Have it
           reviewed by your lawyer or CA and adjust it to how your company works before you rely on
           it.
         </Alert>

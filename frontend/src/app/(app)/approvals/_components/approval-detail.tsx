@@ -157,7 +157,7 @@ function StateNotice({ approval: a }: { approval: ApprovalDetail }) {
     return (
       <Alert tone="negative">
         Approved, but not applied to the {a.entity} yet
-        {a.execution_error ? `: ${a.execution_error}` : "."} LedgerPilot retries automatically;
+        {a.execution_error ? `: ${a.execution_error}` : "."} Datadensity office retries automatically;
         approvers can retry now.
       </Alert>
     );

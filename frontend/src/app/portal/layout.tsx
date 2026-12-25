@@ -12,7 +12,7 @@ export default function PortalLayout({ children }: LayoutProps<"/portal">) {
     <div className="flex min-h-screen flex-col">
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8 md:py-12">{children}</main>
       <footer className="border-t border-line px-5 py-5 text-center text-[11px] text-faint">
-        Employee portal · LedgerPilot
+        Employee portal · Datadensity office
       </footer>
     </div>
   );

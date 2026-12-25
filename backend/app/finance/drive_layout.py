@@ -1,7 +1,7 @@
 """Where each file belongs in an organisation's Drive folder (D-044). Pure rules.
 
-    LedgerPilot — <organisation>/
-      LedgerPilot Finance DB         the live spreadsheet stays at the top
+    Datadensity office — <organisation>/
+      Datadensity office Finance DB         the live spreadsheet stays at the top
       Inbox/                         documents not linked to a record yet
       Customers/<customer>/          documents linked to an invoice, and invoice PDFs
       Vendors/<vendor>/              documents linked to an expense with a vendor

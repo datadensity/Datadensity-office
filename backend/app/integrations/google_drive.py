@@ -1,4 +1,4 @@
-"""Google Drive v3: the folders and files LedgerPilot creates.
+"""Google Drive v3: the folders and files Datadensity office creates.
 
 With the `drive.file` scope these calls can only see files this app created.
 """

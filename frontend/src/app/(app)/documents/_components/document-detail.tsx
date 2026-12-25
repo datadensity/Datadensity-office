@@ -126,7 +126,7 @@ export function DocumentDetail({ id }: { id: string }) {
             Stored in your Google Drive folder. Version {doc.version}
             {doc.processed_at && ` · read ${formatDate(doc.processed_at)}`}
             {extraction?.model && ` by ${extraction.model}`}. The AI only reads; every number is
-            checked by LedgerPilot and nothing is recorded until you save it.
+            checked by Datadensity office and nothing is recorded until you save it.
           </p>
         </div>
       </div>

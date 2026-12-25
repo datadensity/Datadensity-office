@@ -1,6 +1,6 @@
 # Security review
 
-Phase 11 review of LedgerPilot (plan §11, "Security"). It lists what the system protects, how, where in the code, how it is tested, and what is left. Re-read it when adding a route, a token, an integration or a background job.
+Phase 11 review of Datadensity office (plan §11, "Security"). It lists what the system protects, how, where in the code, how it is tested, and what is left. Re-read it when adding a route, a token, an integration or a background job.
 
 Reviewed 2026-12-21, at schema v6 and migration 0007.
 
@@ -60,7 +60,7 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 ### Files
 - Uploads are identified by their content (PDF, JPEG or PNG magic bytes), never by the file name or declared type, and checked for size. `app/documents/files.py`.
 - Served back with the sniffed type, `X-Content-Type-Options: nosniff`, and a `frame-ancestors` CSP that allows only the frontend's origins to frame them.
-- Stored in the organisation's Drive folder with the `drive.file` scope. LedgerPilot can see only files it created.
+- Stored in the organisation's Drive folder with the `drive.file` scope. Datadensity office can see only files it created.
 
 ### Webhooks
 - Slack: signing secret plus a 5-minute timestamp window. Meta (WhatsApp): `X-Hub-Signature-256` with the app secret. Both are checked against the raw body before parsing. `app/integrations/signatures.py`.
@@ -115,8 +115,8 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 - **Rate limits fail open.** If Redis is unreachable, requests are let through (and logged), so an attacker who could take Redis down would also lift the limits. Redis is only reachable inside the server's private network.
 - **The frontend CSP allows inline scripts** (`'unsafe-inline'`). Next's bootstrap needs them, and nonces would make every page dynamic. React escapes all output, and the app never injects HTML (`dangerouslySetInnerHTML` is not used).
 - **Gmail's restricted scope** needs Google verification (CASA) before other companies connect mailboxes (Phase 12).
-- **Spreadsheet edits by hand** bypass LedgerPilot's validation. They are detected (row hashes, integrity check) but not prevented. Protected ranges warn editors.
+- **Spreadsheet edits by hand** bypass Datadensity office's validation. They are detected (row hashes, integrity check) but not prevented. Protected ranges warn editors.
 - **The owner's Google account is a single point of access**: the spreadsheet and Drive folder live there (D-011). Backups are in the same Drive. Download an `.xlsx` copy for an off-Google copy (Settings → Backups).
 - **WhatsApp numbers are linked without a confirmation code** (Phase 8 open item).
 - **No penetration test yet.** The dependency audit (`pip-audit`, `npm audit --omit=dev`) runs in CI.
-- **One audit exception:** GHSA-rr9w-vmjp-9cg9, a crash in Pillow's `ImageMath` divide and modulo on crafted TIFF images, with no fixed release yet (2026-12-22). Pillow is reportlab's image support for invoice PDFs (D-043) and, since D-048, reads employee photos for the E-ID card. It opens photos only as JPEG, PNG or WebP (`PHOTO_FORMATS` in `app/hr/id_card.py`), never TIFF, and LedgerPilot never calls `ImageMath`, so the code path is unreachable. Remove the `--ignore-vuln` in `.github/workflows/ci.yml` once Pillow ships a fix.
+- **One audit exception:** GHSA-rr9w-vmjp-9cg9, a crash in Pillow's `ImageMath` divide and modulo on crafted TIFF images, with no fixed release yet (2026-12-22). Pillow is reportlab's image support for invoice PDFs (D-043) and, since D-048, reads employee photos for the E-ID card. It opens photos only as JPEG, PNG or WebP (`PHOTO_FORMATS` in `app/hr/id_card.py`), never TIFF, and Datadensity office never calls `ImageMath`, so the code path is unreachable. Remove the `--ignore-vuln` in `.github/workflows/ci.yml` once Pillow ships a fix.

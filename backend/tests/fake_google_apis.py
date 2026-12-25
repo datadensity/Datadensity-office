@@ -2,7 +2,7 @@
 
 Plugged in through httpx2.MockTransport, so the real clients, retry logic and
 request encoding are exercised; only Google's servers are replaced. It mimics
-the behaviour LedgerPilot relies on: A1 ranges, trailing-empty trimming on
+the behaviour Datadensity office relies on: A1 ranges, trailing-empty trimming on
 reads, append-after-table, grid limits, and batchUpdate structure requests.
 
 Fault injection: `fail(...)` makes matching requests return an error status,

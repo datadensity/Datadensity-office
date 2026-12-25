@@ -1,4 +1,4 @@
-"""The long-lived objects of a LedgerPilot process.
+"""The long-lived objects of a Datadensity office process.
 
 Built once per process, by the API (`main.create_app`) or by a standalone
 worker (`python -m app.worker`), so both run the same code with the same

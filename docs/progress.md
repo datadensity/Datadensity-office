@@ -1,6 +1,6 @@
 # Progress
 
-Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per phase:
+Where Datadensity office stands against [plan.md](plan.md). Two separate questions per phase:
 
 - **Built:** the code exists and passes the automated tests (399 backend tests on SQLite and Postgres, frontend typecheck, lint and build, CI on every push). The tests use fakes for Google, Claude, Slack, Meta and Xero.
 - **Tried by hand:** someone used it in a browser against the real services. Only this proves the real integrations work.
@@ -23,7 +23,8 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 | 14 | HR part 1: employees and onboarding (D-048) | Yes | Yes: an employee onboarded and the welcome email received (2026-12-25) |
 | 15 | HR part 2: employee portal and reimbursements (D-049) | Yes | Yes: a claim approved and paid, both emails received (2026-12-25) |
 | 16 | HR part 3: salary and offboarding (D-050) | Yes | Yes: an employee offboarded and the relieving letter received (2026-12-25) |
-| 17 | HR part 4: salary and TDS (D-051) | Yes | No |
+| 17 | HR part 4: salary and TDS (D-051) | Yes | Yes: a payroll month paid and the payslip email received (2026-12-25) |
+| 18 | Renamed to Datadensity office; help book in the repo (D-052) | Yes | No |
 
 ## Now
 
@@ -51,6 +52,7 @@ Where LedgerPilot stands against [plan.md](plan.md). Two separate questions per 
 15. **HR, part 2:** the employee portal (code + PIN, lockout, PIN reset links, ID card and joining letter), expense claims with a receipt or a reason, approval that books an expense, payment from a bank or cash account, emails on each decision; sidebar grouped into Finance and HR (D-049).
 16. **HR, part 3:** the monthly gross salary set when adding an employee (Annexure B of the joining letter, shown in the portal); offboarding with reason and last working day, Leaving until that day, then Left with a relieving letter filed in Drive and emailed; the portal read-only for 90 days after (D-050).
 17. **HR, part 4:** monthly payroll under the new tax regime: pro-rating, unpaid leave, one-off additions, Basic/HRA/Special split, monthly TDS that spreads the year and catches up, held / not held with a reason on every payslip, approval booking net pay and TDS, payment with payslips emailed and filed, the TDS challan, the TDS register, opening figures, payslips in the portal (D-051).
+18. **Rename and help book:** everything people see says Datadensity office; machine identifiers keep `ledgerpilot`. The help book is built from `docs/help-book/build.py`, with the deployment's address (`--url`) and a first-time setup section for the owner (D-052).
 
 ## Open
 

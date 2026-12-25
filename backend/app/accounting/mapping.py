@@ -1,4 +1,4 @@
-"""From LedgerPilot records to accounting documents (pure).
+"""From Datadensity office records to accounting documents (pure).
 
 What is sent: invoices once they are approved (approved, sent, part paid or
 paid), expenses once approved, and the customers and vendors they name. What
@@ -40,7 +40,7 @@ SYNCABLE_INVOICES = frozenset(
 SYNCABLE_EXPENSES = frozenset({ExpenseStatus.APPROVED})
 
 # A bill must name a supplier; expenses recorded without one go to this contact.
-UNKNOWN_VENDOR = "Unspecified vendor (LedgerPilot)"
+UNKNOWN_VENDOR = "Unspecified vendor (Datadensity office)"
 
 
 class MappingError(Exception):

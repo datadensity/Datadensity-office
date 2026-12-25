@@ -333,7 +333,7 @@ class ChallanInput(InputModel):
 
 
 class OpeningInput(InputModel):
-    """Salary and TDS earlier in a tax year, before LedgerPilot ran payroll."""
+    """Salary and TDS earlier in a tax year, before Datadensity office ran payroll."""
 
     version: int
     tax_year: Annotated[int, Field(ge=2020, le=2100)]

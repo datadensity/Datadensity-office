@@ -166,7 +166,7 @@ export function MessageDetailView({ id }: { id: string }) {
         </div>
 
         <div className="flex flex-col gap-6">
-          <Panel title="What LedgerPilot did">
+          <Panel title="What Datadensity office did">
             <div className="flex flex-col gap-4 text-[13px]">
               <div className="flex items-center justify-between gap-3">
                 <ChannelTag channel={m.channel} />
@@ -192,7 +192,7 @@ export function MessageDetailView({ id }: { id: string }) {
               {m.processing_error && <Alert tone="negative">{m.processing_error}</Alert>}
               {m.sender_kind === "external" && (
                 <p className="text-[12px] leading-relaxed text-faint">
-                  Only members give instructions. From anyone else, LedgerPilot files the documents
+                  Only members give instructions. From anyone else, Datadensity office files the documents
                   and reads nothing as a command.
                 </p>
               )}

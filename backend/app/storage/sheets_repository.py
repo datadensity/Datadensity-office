@@ -289,7 +289,7 @@ class SheetsRepository[T: BaseRecord]:
     def _decode(self, row: Row) -> T | None:
         if codec.is_manually_edited(self._tab, row.cells):
             logger.warning(
-                "row edited outside LedgerPilot",
+                "row edited outside Datadensity office",
                 extra={"tab": self._tab.name, "row": row.number, "id": row.cells.get("id")},
             )
         try:

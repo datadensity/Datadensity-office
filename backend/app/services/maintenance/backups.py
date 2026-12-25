@@ -1,6 +1,6 @@
 """Spreadsheet backups (plan §11, backup and recovery; decisions.md D-036).
 
-A backup is a Drive copy of the organisation's spreadsheet, in its LedgerPilot
+A backup is a Drive copy of the organisation's spreadsheet, in its Datadensity office
 folder in the owner's Drive. Copies are made under the organisation's write
 lock, so a backup never holds half of a change. Automatic backups run weekly
 (the newest 8 are kept; older ones go to the Drive bin); manual ones are kept
@@ -115,7 +115,7 @@ class BackupService:
         """Copy the live spreadsheet. The caller holds the write lock."""
         backup_id = uuid.uuid4()
         now = utc_now()
-        name = f"LedgerPilot backup — {org.name} — {now:%Y-%m-%d %H:%M} UTC{note}"
+        name = f"Datadensity office backup — {org.name} — {now:%Y-%m-%d %H:%M} UTC{note}"
         file = await self._copy_file(
             org.spreadsheet_id,  # type: ignore[arg-type]
             name,

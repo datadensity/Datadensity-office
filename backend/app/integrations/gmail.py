@@ -2,7 +2,7 @@
 
 Scopes: gmail.readonly, a restricted scope (Google verification is needed before
 other people's mailboxes can be connected in production; see docs/setup.md, B10),
-and gmail.send, for the emails LedgerPilot sends itself, such as an employee's
+and gmail.send, for the emails Datadensity office sends itself, such as an employee's
 welcome email (D-048). It never sends replies to incoming mail.
 """
 

@@ -23,7 +23,7 @@ const STATES: Record<SpreadsheetState, { label: string; tone: Tone; hint: string
   not_provisioned: {
     label: "Not created",
     tone: "accent",
-    hint: "LedgerPilot will create a folder and a spreadsheet in the owner's Google Drive.",
+    hint: "Datadensity office will create a folder and a spreadsheet in the owner's Google Drive.",
   },
   owner_not_connected: {
     label: "Waiting for Drive",
@@ -38,7 +38,7 @@ const STATES: Record<SpreadsheetState, { label: string; tone: Tone; hint: string
   inaccessible: {
     label: "No access",
     tone: "negative",
-    hint: "The spreadsheet exists but LedgerPilot can no longer open it. The owner should reconnect Google Drive.",
+    hint: "The spreadsheet exists but Datadensity office can no longer open it. The owner should reconnect Google Drive.",
   },
   needs_repair: {
     label: "Needs repair",
@@ -215,9 +215,9 @@ export function SpreadsheetCard({ returnTo }: SpreadsheetCardProps) {
                 rel="noreferrer"
                 className="underline decoration-line-strong underline-offset-4 hover:text-fg"
               >
-                LedgerPilot folder
+                Datadensity office folder
               </a>
-              . Edit rows in Sheets if you need to; LedgerPilot notices manual changes.
+              . Edit rows in Sheets if you need to; Datadensity office notices manual changes.
             </>
           ) : (
             "One tab per record type. You can read and edit it in Google Sheets at any time."

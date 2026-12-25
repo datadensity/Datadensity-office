@@ -168,7 +168,7 @@ export function AccountingPanel({
         />
         <LaterRow
           name="TallyPrime"
-          description="Runs on your own computer, so it needs a small LedgerPilot connector installed next to Tally."
+          description="Runs on your own computer, so it needs a small Datadensity office connector installed next to Tally."
         />
       </ul>
 

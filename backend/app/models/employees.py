@@ -125,7 +125,7 @@ class Employee(BaseRecord):
     relieving_error: str | None = None
 
     # Payroll (D-051): salary and TDS earlier in `opening_tax_year`, before
-    # LedgerPilot ran payroll (another employer, or earlier months by hand).
+    # Datadensity office ran payroll (another employer, or earlier months by hand).
     opening_tax_year: int | None = None
     opening_gross: Decimal | None = None
     opening_tds: Decimal | None = None

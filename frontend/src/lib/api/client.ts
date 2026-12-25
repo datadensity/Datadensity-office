@@ -1,5 +1,5 @@
 /**
- * Typed client for the LedgerPilot backend.
+ * Typed client for the Datadensity office backend.
  * All backend calls go through `apiFetch` so errors have one shape everywhere.
  */
 
@@ -54,7 +54,7 @@ export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Prom
   } catch {
     throw new ApiError(0, {
       code: "network_error",
-      message: "The LedgerPilot API is unreachable.",
+      message: "The Datadensity office API is unreachable.",
       details: {},
       request_id: null,
     });

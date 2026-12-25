@@ -30,7 +30,7 @@ export function PayrollView() {
       ) : runs.data.length === 0 ? (
         <EmptyState
           title="No payroll yet."
-          description="Start with the first month you want LedgerPilot to pay. Everyone onboarded with a salary and a joining date is included; you then enter unpaid leave, bonuses and TDS decisions before approving."
+          description="Start with the first month you want Datadensity office to pay. Everyone onboarded with a salary and a joining date is included; you then enter unpaid leave, bonuses and TDS decisions before approving."
         />
       ) : (
         <Table>

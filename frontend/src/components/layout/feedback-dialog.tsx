@@ -20,7 +20,7 @@ const KINDS: { value: FeedbackKind; label: string }[] = [
 const PROMPTS: Record<FeedbackKind, string> = {
   PROBLEM: "What happened, and what did you expect?",
   AI_MISTAKE: "Which document or message, and what should it have read?",
-  IDEA: "What would make LedgerPilot more useful?",
+  IDEA: "What would make Datadensity office more useful?",
   OTHER: "Tell us anything.",
 };
 
@@ -77,7 +77,7 @@ export function FeedbackDialog({ organizationId }: { organizationId: string }) {
               Send feedback
             </h2>
             <p className="text-[13px] text-muted">
-              It goes straight to the LedgerPilot team, with the page you are on.
+              It goes straight to the Datadensity office team, with the page you are on.
             </p>
           </div>
           {sent ? (

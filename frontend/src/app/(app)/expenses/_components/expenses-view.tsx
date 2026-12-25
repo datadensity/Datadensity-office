@@ -82,7 +82,7 @@ export function ExpensesView() {
           description={
             filtered
               ? "Try another filter or search."
-              : "Record a bill or receipt. LedgerPilot warns you if it looks like one you already have."
+              : "Record a bill or receipt. Datadensity office warns you if it looks like one you already have."
           }
           action={
             !filtered && (

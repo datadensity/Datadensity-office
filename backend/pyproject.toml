@@ -1,7 +1,7 @@
 [project]
 name = "ledgerpilot-backend"
 version = "0.1.0"
-description = "LedgerPilot API — finance operations copilot backend."
+description = "Datadensity office API — finance operations copilot backend."
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

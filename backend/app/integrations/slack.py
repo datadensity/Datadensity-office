@@ -1,4 +1,4 @@
-"""Slack Web API calls LedgerPilot makes (plan §8.2).
+"""Slack Web API calls Datadensity office makes (plan §8.2).
 
 The bot token comes from the workspace install (OAuth v2). Slack answers HTTP
 200 with {"ok": false, "error": ...} for most failures, mapped here to

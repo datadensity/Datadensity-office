@@ -19,7 +19,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] | null }) {
   if (items.length === 0) {
     return (
       <p className="text-[13px] leading-relaxed text-muted">
-        Nothing yet. Records you create, documents you upload, messages LedgerPilot receives and
+        Nothing yet. Records you create, documents you upload, messages Datadensity office receives and
         every approval decision will appear here.
       </p>
     );

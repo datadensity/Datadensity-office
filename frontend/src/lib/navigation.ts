@@ -51,14 +51,14 @@ export const SECTIONS: readonly Section[] = [
     href: "/copilot",
     group: "finance",
     description:
-      "Ask about your books or describe a transaction. LedgerPilot drafts it from your records; nothing is saved until you confirm.",
+      "Ask about your books or describe a transaction. Datadensity office drafts it from your records; nothing is saved until you confirm.",
   },
   {
     id: "inbox",
     label: "Inbox",
     href: "/inbox",
     group: "finance",
-    description: "Incoming emails, documents and instructions, and what LedgerPilot proposes.",
+    description: "Incoming emails, documents and instructions, and what Datadensity office proposes.",
   },
   {
     id: "documents",
@@ -66,7 +66,7 @@ export const SECTIONS: readonly Section[] = [
     href: "/documents",
     group: "finance",
     description:
-      "Upload bills, receipts and invoices. LedgerPilot reads them, checks them against your books and drafts the record.",
+      "Upload bills, receipts and invoices. Datadensity office reads them, checks them against your books and drafts the record.",
   },
   {
     id: "invoices",

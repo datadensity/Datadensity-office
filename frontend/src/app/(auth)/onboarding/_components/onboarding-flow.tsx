@@ -65,7 +65,7 @@ export function OnboardingFlow() {
                 Welcome{user.name ? `, ${user.name.split(" ")[0]}` : ""}.
               </h1>
               <p className="text-[13px] leading-relaxed text-muted">
-                Tell us about the business whose finances LedgerPilot will look after.
+                Tell us about the business whose finances Datadensity office will look after.
               </p>
             </header>
             <OrganizationForm

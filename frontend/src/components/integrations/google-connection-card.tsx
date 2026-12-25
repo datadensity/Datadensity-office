@@ -43,7 +43,7 @@ export function GoogleConnectionCard({ returnTo, errorCode, onChange }: GoogleCo
   }, [load]);
 
   async function handleDisconnect() {
-    if (!confirm("Disconnect Google Drive? LedgerPilot will lose access to your spreadsheet."))
+    if (!confirm("Disconnect Google Drive? Datadensity office will lose access to your spreadsheet."))
       return;
     setPending(true);
     try {
@@ -91,7 +91,7 @@ export function GoogleConnectionCard({ returnTo, errorCode, onChange }: GoogleCo
       </div>
 
       <p className="border-t border-line pt-4 text-[12px] leading-relaxed text-faint">
-        LedgerPilot can only see files it creates: its own spreadsheet and document folder. It
+        Datadensity office can only see files it creates: its own spreadsheet and document folder. It
         cannot read anything else in your Drive.
       </p>
     </div>

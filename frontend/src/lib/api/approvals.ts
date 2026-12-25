@@ -121,7 +121,7 @@ export const approvalsApi = {
 export function actorName(actor: string | null): string {
   if (!actor) return "—";
   if (actor.startsWith("user:")) return actor.slice(5);
-  return "LedgerPilot";
+  return "Datadensity office";
 }
 
 export const recordHref = (a: Pick<Approval, "entity" | "entity_id">) =>

@@ -110,7 +110,7 @@ def split(regular: Decimal, basic_percent: Decimal, hra_percent: Decimal) -> Com
 @dataclass(frozen=True)
 class YearSoFar:
     """Salary and TDS of this tax year before this month: earlier runs plus
-    the opening figures (another employer, or before LedgerPilot)."""
+    the opening figures (another employer, or before Datadensity office)."""
 
     gross: Decimal = ZERO
     tds: Decimal = ZERO

@@ -13,7 +13,7 @@ import { formatMoney } from "@/lib/money";
 const yearLabel = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 
 /**
- * Salary and TDS earlier in the tax year, before LedgerPilot ran payroll:
+ * Salary and TDS earlier in the tax year, before Datadensity office ran payroll:
  * another employer, or months paid by hand (D-051). Payroll counts them so
  * the year's TDS comes out right.
  */
@@ -75,7 +75,7 @@ export function OpeningPanel({
         <form onSubmit={save} className="flex flex-col gap-4">
           <ApiErrorAlert error={error} />
           <p className="text-[12px] leading-relaxed text-muted">
-            Salary and TDS since 1 April that LedgerPilot did not pay: from a previous employer
+            Salary and TDS since 1 April that Datadensity office did not pay: from a previous employer
             (Form 12B) or months you paid by hand. Payroll counts them in the year&rsquo;s tax.
           </p>
           <div className="grid grid-cols-2 gap-3">

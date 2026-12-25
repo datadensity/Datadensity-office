@@ -45,7 +45,7 @@ export function IntegrityPanel() {
       <div className="flex flex-col gap-4 text-[13px]">
         <ApiErrorAlert error={error ?? report.error} />
         {r && !r.checked_at && (
-          <p className="text-muted">Not checked yet. LedgerPilot checks every day.</p>
+          <p className="text-muted">Not checked yet. Datadensity office checks every day.</p>
         )}
         {r?.checked_at && (
           <p className="flex items-center gap-2">

@@ -25,11 +25,11 @@ const FILTERS = [
 const EMPTY: Record<MessageFilter, [string, string]> = {
   inbox: [
     "Nothing needs you",
-    "Instructions sent on Gmail, Slack or WhatsApp become drafts here for you to confirm, and documents LedgerPilot has read wait here for your review.",
+    "Instructions sent on Gmail, Slack or WhatsApp become drafts here for you to confirm, and documents Datadensity office has read wait here for your review.",
   ],
   all: [
     "No messages yet",
-    "Connect Gmail, Slack or WhatsApp in Integrations, then send LedgerPilot a bill or an instruction.",
+    "Connect Gmail, Slack or WhatsApp in Integrations, then send Datadensity office a bill or an instruction.",
   ],
   ignored: [
     "Nothing ignored",
@@ -66,7 +66,7 @@ export function InboxView() {
         <p className="text-[12px] text-faint">
           {canManage(org.role)
             ? "Messages from every channel."
-            : "The messages you sent LedgerPilot."}
+            : "The messages you sent Datadensity office."}
         </p>
       </div>
 

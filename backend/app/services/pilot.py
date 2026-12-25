@@ -1,4 +1,4 @@
-"""The pilot (plan §12): feedback from people using LedgerPilot, and a usage
+"""The pilot (plan §12): feedback from people using Datadensity office, and a usage
 report the operator reads from the command line (D-039).
 
 Both read only the platform database. Business records stay in each

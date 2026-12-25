@@ -274,7 +274,7 @@ class MessagePipeline:
             if message.channel != Source.GMAIL:
                 reply = (
                     f"I can only take instructions from members of {org.name}. If you are one, "
-                    "link this account in LedgerPilot under Settings → Your channels."
+                    "link this account in Datadensity office under Settings → Your channels."
                 )
             return Outcome(
                 MessageStatus.IGNORED, MessageIntent.NOT_FINANCE, "Not from a member.", reply
@@ -295,7 +295,7 @@ class MessagePipeline:
         prefix = f"{files_note} " if filed else ""
         if answer.draft is not None and answer.intent in COMMANDS:
             link = f"{self._frontend}/inbox/{message.id}"
-            reply = f"{prefix}{answer.reply} Review and confirm it in LedgerPilot: {link}"
+            reply = f"{prefix}{answer.reply} Review and confirm it in Datadensity office: {link}"
             return Outcome(
                 MessageStatus.NEEDS_REVIEW,
                 MessageIntent.INSTRUCTION,

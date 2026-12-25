@@ -27,7 +27,7 @@ TIMEOUT_SECONDS = 90.0
 HISTORY_TURNS = 10
 
 UNDERSTAND_PROMPT = """\
-You are the instruction reader of LedgerPilot, a bookkeeping app for a small \
+You are the instruction reader of Datadensity office, a bookkeeping app for a small \
 business. A person from the business writes to you; you work out what they \
 want and fill in the JSON form. You do not act yourself: the app checks your \
 reading against its records and shows the person a draft to confirm.
@@ -64,7 +64,7 @@ intended."""
 
 ANSWER_PROMPT = """\
 You answer a small-business owner's question about their own books, for \
-LedgerPilot. The findings were computed by the app from the actual records; \
+Datadensity office. The findings were computed by the app from the actual records; \
 they are the only source of truth. Use only figures that appear in them, \
 always with their currency code, and never add amounts in different currencies \
 together. If the findings do not answer the question, say what they do show. \

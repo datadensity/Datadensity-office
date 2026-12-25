@@ -32,7 +32,7 @@ class PayrollStatus(StrEnum):
 class TdsMode(StrEnum):
     """What the manager decided for this month's TDS."""
 
-    AUTO = "AUTO"  # hold what LedgerPilot worked out
+    AUTO = "AUTO"  # hold what Datadensity office worked out
     CUSTOM = "CUSTOM"  # hold a different amount (reason required)
     SKIP = "SKIP"  # hold nothing this month (reason required)
 
@@ -114,7 +114,7 @@ class Payslip(BaseRecord):
     special: Decimal
     additions: list[PayAddition] = []
     gross: Decimal  # regular pay + additions
-    tds_computed: Decimal  # what LedgerPilot worked out
+    tds_computed: Decimal  # what Datadensity office worked out
     tds_mode: TdsMode = TdsMode.AUTO
     tds_reason: str | None = None  # required for CUSTOM and SKIP
     tds: Decimal  # what is actually held

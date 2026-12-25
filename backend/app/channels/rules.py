@@ -66,5 +66,5 @@ SLACK_MENTION = re.compile(r"<@[A-Z0-9]+>")
 
 
 def clean_slack_text(text: str) -> str:
-    """Drop the bot mention from '@LedgerPilot record ...'."""
+    """Drop the bot mention from '@Datadensity office record ...'."""
     return SLACK_MENTION.sub("", text).strip()

@@ -46,7 +46,7 @@ export function BackgroundWorkPanel() {
         <ApiErrorAlert error={error ?? jobs.error} />
         {s?.status === "behind" && (
           <Alert tone="negative">
-            Work is waiting longer than usual. LedgerPilot&apos;s workers may be down; it will
+            Work is waiting longer than usual. Datadensity office&apos;s workers may be down; it will
             continue once they are back.
           </Alert>
         )}

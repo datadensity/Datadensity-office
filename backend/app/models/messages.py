@@ -73,7 +73,7 @@ class Message(BaseRecord):
     attachment_count: int = 0  # kept equal to len(attachments), for the sheet's readers
     intent: MessageIntent | None = None
     summary: str = ""  # one line on what was done
-    reply: str = ""  # what LedgerPilot answered on the channel
+    reply: str = ""  # what Datadensity office answered on the channel
     # A copilot draft (the same shape as the copilot API's) for a person to confirm.
     draft: dict[str, Any] | None = None
     # Channel details to answer in the same conversation.

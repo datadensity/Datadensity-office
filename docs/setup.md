@@ -1,6 +1,6 @@
 # Setup: credentials, local and production
 
-Every account and key LedgerPilot needs, created from scratch, in order. Part A sets up your own machine; Part B sets up production on Render. Do Part A first and work through the manual checklist in [testing.md](testing.md#manual-checklist) before Part B: problems are much easier to fix locally.
+Every account and key Datadensity office needs, created from scratch, in order. Part A sets up your own machine; Part B sets up production on Render. Do Part A first and work through the manual checklist in [testing.md](testing.md#manual-checklist) before Part B: problems are much easier to fix locally.
 
 > Consoles rename their menus from time to time. If a label below doesn't match, use the console's search bar.
 
@@ -42,14 +42,14 @@ Paste the printed `SECRET_KEY` and `TOKEN_ENCRYPTION_KEYS` into `backend/.env`.
 2. **APIs & Services → Library** → enable **Google Sheets API**, **Google Drive API** and **Gmail API**.
 
 **Consent screen** (**APIs & Services → OAuth consent screen**, which opens **Google Auth Platform**) → **Get started**
-1. App name `LedgerPilot (dev)`, support email: yours. Audience: **External**. Contact email: yours. **Create**.
+1. App name `Datadensity office (dev)`, support email: yours. Audience: **External**. Contact email: yours. **Create**.
 2. **Audience → Test users → Add users:** every Google account that will sign in locally, including the mailbox you will connect to Gmail.
 3. **Data access → Add or remove scopes:** `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`, `.../auth/drive.file`, `.../auth/gmail.readonly`, `.../auth/gmail.send` → **Update** → **Save**.
 
-`drive.file` lets LedgerPilot touch only the files it created (its spreadsheet and document folder). `gmail.readonly` is a *restricted* scope: fine for test users; see B10 before other companies connect mailboxes. `gmail.send` (sensitive) sends the welcome email to new employees (D-048); a mailbox connected before it was added must be reconnected once in Integrations.
+`drive.file` lets Datadensity office touch only the files it created (its spreadsheet and document folder). `gmail.readonly` is a *restricted* scope: fine for test users; see B10 before other companies connect mailboxes. `gmail.send` (sensitive) sends the welcome email to new employees (D-048); a mailbox connected before it was added must be reconnected once in Integrations.
 
 **Client** (**Google Auth Platform → Clients → Create client**)
-- Type **Web application**, name `LedgerPilot local`.
+- Type **Web application**, name `Datadensity office local`.
 - **Authorised redirect URIs:** `http://localhost:8000/api/v1/auth/google/callback`
 - **Create**, then copy the Client ID and Client secret into `backend/.env`:
 
@@ -119,8 +119,8 @@ One free Render web service runs the web app and the API in one container ([`ren
 ## B1. Google Cloud (`ledgerpilot-prod`)
 
 Repeat A2 in a **new** project named `ledgerpilot-prod`, with these differences:
-- App name `LedgerPilot`.
-- Client name `LedgerPilot production`. Leave the redirect URIs empty for now: the address is known after B5.
+- App name `Datadensity office`.
+- Client name `Datadensity office production`. Leave the redirect URIs empty for now: the address is known after B5.
 - Test users: you and the first people who will use it.
 
 ## B2. Claude
@@ -142,7 +142,7 @@ Use the **session** pooler (port 5432). The direct connection is IPv6-only, whic
 
 ## B5. Render
 
-1. render.com → sign in with GitHub → **New → Blueprint** → the `LedgerPilot` repository. It shows one free web service, `ledgerpilot`, in Frankfurt.
+1. render.com → sign in with GitHub → **New → Blueprint** → your organisation's repository. It shows one free web service, `ledgerpilot`, in Frankfurt.
 2. Enter the values it asks for:
 
 | Variable | Value |
@@ -160,15 +160,18 @@ If the Blueprint asks for a card, use **New → Web Service** instead: the repos
 
 ## B6. Google redirect, keep-awake ping, check
 
-1. **Google:** `ledgerpilot-prod` → **Google Auth Platform → Clients → LedgerPilot production → Authorised redirect URIs → Add URI** → `https://<address>/api/v1/auth/google/callback` → **Save**. It can take a few minutes to apply.
+1. **Google:** `ledgerpilot-prod` → **Google Auth Platform → Clients → Datadensity office production → Authorised redirect URIs → Add URI** → `https://<address>/api/v1/auth/google/callback` → **Save**. It can take a few minutes to apply.
 2. **Ping:** cron-job.org → sign up (free) → **Create cronjob** → URL `https://<address>/api/v1/health`, every **10 minutes**. Free Render services sleep after 15 idle minutes; asleep, background jobs stop and webhooks time out.
 3. **Check:** `https://<address>/api/v1/health/ready` shows `"status":"ok"`. Then sign in and repeat the [manual checklist](testing.md#manual-checklist) on production.
 
 If sign-in returns to the login page, the redirect URI doesn't exactly match the address in the browser.
 
+4. **Help book:** rebuild it with the production address printed in it, and hand it to the owner:
+   `uv run --project backend python docs/help-book/build.py --url https://<address>` → `Datadensity-Office-Help-Book.pdf` in the repo root. Without `--url` it leaves a line to write the address on.
+
 ## B7. Slack (optional, about 15 minutes)
 
-1. api.slack.com/apps → **Create New App → From scratch** → `LedgerPilot`, your workspace.
+1. api.slack.com/apps → **Create New App → From scratch** → `Datadensity office`, your workspace.
 2. **Basic Information → App Credentials:** add `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` in Render's **Environment** tab → **Save**. Wait for the restart (1–2 minutes): Slack checks the URLs below immediately.
 3. **OAuth & Permissions:**
    - Redirect URL `https://<address>/api/v1/integrations/slack/callback`
@@ -176,7 +179,7 @@ If sign-in returns to the login page, the redirect URI doesn't exactly match the
 4. **Event Subscriptions:** on. Request URL `https://<address>/api/v1/webhooks/slack/events`. Bot events `app_mention`, `message.im`. **Save**.
 5. **Interactivity & Shortcuts:** on. Request URL `https://<address>/api/v1/webhooks/slack/interactions`. **Save**.
 6. **App Home → Show Tabs:** Messages Tab on, and allow users to send messages.
-7. In LedgerPilot as owner or admin: **Integrations → Channels → Add to Slack → Allow**.
+7. In Datadensity office as owner or admin: **Integrations → Channels → Add to Slack → Allow**.
 
 Integrations → Channels lists these addresses under "Addresses for the Slack and Meta app settings". Slack users are matched to members by profile email; anyone else can only send documents.
 
@@ -187,12 +190,12 @@ The official WhatsApp Business Platform (Cloud API) only, never a personal accou
 2. **Permanent token:** business.facebook.com → **Settings → Users → System users → Add** (Admin) → **Add assets** (the app and the WhatsApp account, full control) → **Generate token** with `whatsapp_business_messaging` and `whatsapp_business_management`. Keep it for step 5.
 3. In Render's **Environment** tab: `WHATSAPP_APP_SECRET` (**App settings → Basic → App secret**) and `WHATSAPP_VERIFY_TOKEN` (any long random text you choose). **Save** and wait for the restart.
 4. **WhatsApp → Configuration → Webhook → Edit:** callback URL `https://<address>/api/v1/webhooks/whatsapp`, the same verify token → **Verify and save**. Subscribe to the **messages** field.
-5. In LedgerPilot: **Integrations → Channels → WhatsApp** → phone number ID and token → **Connect WhatsApp**. Each member links their own number in **Settings → Your channels**.
+5. In Datadensity office: **Integrations → Channels → WhatsApp** → phone number ID and token → **Connect WhatsApp**. Each member links their own number in **Settings → Your channels**.
 6. Recommended: **WhatsApp Manager → Message templates → Create**, category **Utility**, name `approval_request`, language English (`en`), body `Approval needed: {{1}}. Submitted by {{2}}.`, two quick-reply buttons `Approve` then `Reject`. Once Meta approves it, enter the name and language in Integrations → WhatsApp. Without it, approvers who haven't written in the last 24 hours aren't notified on WhatsApp.
 
 ## B9. Xero (optional)
 
-Open the app from A4 → **Configuration** → add the redirect URI `https://<address>/api/v1/integrations/xero/callback` (or create a separate production app the same way). Add `XERO_CLIENT_ID` and `XERO_CLIENT_SECRET` in Render. Then in LedgerPilot: **Integrations → Accounting software → Connect Xero**, check the accounts and tax rates, and turn **Syncing** on.
+Open the app from A4 → **Configuration** → add the redirect URI `https://<address>/api/v1/integrations/xero/callback` (or create a separate production app the same way). Add `XERO_CLIENT_ID` and `XERO_CLIENT_SECRET` in Render. Then in Datadensity office: **Integrations → Accounting software → Connect Xero**, check the accounts and tax rates, and turn **Syncing** on.
 
 ## B10. Before outside companies use it
 

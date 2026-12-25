@@ -6,7 +6,7 @@ const MESSAGES: Record<string, string> = {
   wrong_account:
     "That was a different Google account. Connect the same account you signed in with.",
   scope_denied:
-    "LedgerPilot needs permission to create files in your Google Drive. Tick the Drive permission and try again.",
+    "Datadensity office needs permission to create files in your Google Drive. Tick the Drive permission and try again.",
   no_refresh_token: "Google did not grant offline access. Please try again.",
   session_required: "Your session ended. Sign in and try again.",
   oauth_failed: "Something went wrong talking to Google. Please try again.",
@@ -24,7 +24,7 @@ const MESSAGES: Record<string, string> = {
   xero_conflict: "Xero is not configured on the server yet. See docs/setup.md.",
   xero_permission_denied: "Only owners and admins can connect accounting software.",
   accounting_tenant_in_use:
-    "That Xero organisation is already connected to another LedgerPilot organisation.",
+    "That Xero organisation is already connected to another Datadensity office organisation.",
 };
 
 export function oauthErrorMessage(code: string | null): string | null {

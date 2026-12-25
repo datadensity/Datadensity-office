@@ -1,5 +1,5 @@
 /**
- * Forwards /api/v1/* to the LedgerPilot API (D-041).
+ * Forwards /api/v1/* to the Datadensity office API (D-041).
  *
  * On Render without a domain, the frontend and the API get two *.onrender.com
  * addresses, which browsers treat as different sites: the session cookie would
@@ -80,7 +80,7 @@ async function forward(request: NextRequest): Promise<Response> {
             }
           : {
               code: "external_service_error",
-              message: "LedgerPilot is starting or unreachable. Try again in a minute.",
+              message: "Datadensity office is starting or unreachable. Try again in a minute.",
               details: {},
               request_id: null,
             },

@@ -1,4 +1,4 @@
-"""Figures for the overview screen. Amounts are kept per currency: LedgerPilot
+"""Figures for the overview screen. Amounts are kept per currency: Datadensity office
 never converts between currencies (no exchange rates yet), so it never adds
 rupees to dollars."""
 

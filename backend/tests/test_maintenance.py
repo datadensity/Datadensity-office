@@ -69,7 +69,7 @@ def test_backup_and_restore(client, google, google_apis, base):
     assert made.status_code == 201, made.text
     backup = made.json()
     assert backup["kind"] == "MANUAL" and backup["name"].startswith(
-        "LedgerPilot backup — Acme Labs"
+        "Datadensity office backup — Acme Labs"
     )
     copy_id = backup["url"].rsplit("/", 1)[1]
     assert (
@@ -90,7 +90,9 @@ def test_backup_and_restore(client, google, google_apis, base):
     assert new_id not in (original, copy_id)  # a fresh copy; the backup stays as it was
     ids = [i["id"] for i in client.get(f"{base}/invoices").json()]
     assert ids == [kept["id"]] and later["id"] not in ids
-    assert google_apis.files[original]["name"].startswith("LedgerPilot Finance DB (replaced ")
+    assert google_apis.files[original]["name"].startswith(
+        "Datadensity office Finance DB (replaced "
+    )
     # The state just before the restore can itself be restored.
     before = body["previous_backup"]["url"].rsplit("/", 1)[1]
     assert len(google_apis.sheet(before, "Invoices").rows) == 3  # header + both invoices

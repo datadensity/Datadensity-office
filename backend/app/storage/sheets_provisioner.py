@@ -102,7 +102,7 @@ def sheets_by_title(metadata: dict[str, Any]) -> dict[str, SheetInfo]:
 def meta_rows(organization_id: str, provisioned_at: str) -> Rows:
     return [
         ["key", "value"],
-        ["app", "LedgerPilot"],
+        ["app", "Datadensity office"],
         ["schema_version", str(SCHEMA_VERSION)],
         ["organization_id", organization_id],
         ["provisioned_at", provisioned_at],
@@ -131,7 +131,9 @@ def plan_repair(
         plan.blocking.append("This spreadsheet belongs to a different organisation.")
     version = meta.get("schema_version", "")
     if version.isdigit() and int(version) > SCHEMA_VERSION:
-        plan.blocking.append("This spreadsheet was set up by a newer version of LedgerPilot.")
+        plan.blocking.append(
+            "This spreadsheet was set up by a newer version of Datadensity office."
+        )
     if plan.blocking:
         return plan
 

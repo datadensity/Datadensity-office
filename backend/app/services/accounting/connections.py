@@ -81,7 +81,7 @@ class AccountingConnections:
         )
         if other is not None and other.organization_id != organization_id:
             raise TenantInUse(
-                f"{tenant.name} is already connected to another LedgerPilot organisation."
+                f"{tenant.name} is already connected to another Datadensity office organisation."
             )
         conn = await self.get(organization_id)
         same_tenant = conn is not None and conn.tenant_id == tenant.id
@@ -103,7 +103,7 @@ class AccountingConnections:
             await self.db.flush()
         except IntegrityError:
             raise TenantInUse(
-                f"{tenant.name} is already connected to another LedgerPilot organisation."
+                f"{tenant.name} is already connected to another Datadensity office organisation."
             ) from None
         return conn
 

@@ -261,7 +261,7 @@ def _approval_steps(a: ApprovalRequest) -> list[ActivityItem]:
 
 def _person(actor: str) -> str:
     kind, _, who = actor.partition(":")
-    return "LedgerPilot" if kind == "system" else (who or actor)
+    return "Datadensity office" if kind == "system" else (who or actor)
 
 
 def _document(d: Document) -> ActivityItem:

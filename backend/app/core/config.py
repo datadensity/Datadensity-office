@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     )
 
     # --- App -----------------------------------------------------------------
-    app_name: str = "LedgerPilot API"
+    app_name: str = "Datadensity office API"
     app_version: str = "0.2.0"
     environment: Environment = Environment.DEVELOPMENT
     api_prefix: str = "/api/v1"

@@ -1,4 +1,4 @@
-"""The interface between LedgerPilot and one accounting provider (plan §10).
+"""The interface between Datadensity office and one accounting provider (plan §10).
 
 ```text
             AccountingSync (services/accounting/sync.py)
@@ -26,7 +26,7 @@ class Provider(StrEnum):
 
 class DocumentKind(StrEnum):
     SALE = "sale"  # a sales invoice (Xero ACCREC)
-    BILL = "bill"  # a supplier bill (Xero ACCPAY): LedgerPilot's expenses
+    BILL = "bill"  # a supplier bill (Xero ACCPAY): Datadensity office's expenses
 
 
 class PostAs(StrEnum):

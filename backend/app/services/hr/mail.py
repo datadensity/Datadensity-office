@@ -10,7 +10,7 @@ from app.db.models import Channel, ChannelConnection, ConnectionStatus, GoogleCr
 from app.integrations.gmail import GMAIL_SEND_SCOPE, GmailClient
 from app.integrations.google_api import GoogleApi
 
-NO_GMAIL = "Connect Gmail in Integrations so LedgerPilot can send emails, then press Resend."
+NO_GMAIL = "Connect Gmail in Integrations so Datadensity office can send emails, then press Resend."
 NO_SEND = "Reconnect Gmail in Integrations to allow sending emails, then press Resend."
 
 

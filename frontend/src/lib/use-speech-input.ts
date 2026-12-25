@@ -65,7 +65,7 @@ const ERRORS: Record<string, string> = {
 };
 
 const UNSUPPORTED =
-  "Voice typing doesn't work in this browser. Open LedgerPilot in Google Chrome, Microsoft Edge or Safari to use it.";
+  "Voice typing doesn't work in this browser. Open Datadensity office in Google Chrome, Microsoft Edge or Safari to use it.";
 
 /** Joins dictated words onto what was typed before, with one space between. */
 function joined(before: string, spoken: string): string {

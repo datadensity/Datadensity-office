@@ -57,9 +57,9 @@ def test_provisioning_creates_folder_spreadsheet_and_all_tabs(client, google, go
     sid = only_spreadsheet(google_apis)
     spreadsheet_file = google_apis.files[sid]
     folder = google_apis.files[spreadsheet_file["parents"][0]]
-    assert spreadsheet_file["name"] == "LedgerPilot Finance DB"
+    assert spreadsheet_file["name"] == "Datadensity office Finance DB"
     assert folder["mimeType"] == "application/vnd.google-apps.folder"
-    assert folder["name"] == "LedgerPilot — Acme Labs"
+    assert folder["name"] == "Datadensity office — Acme Labs"
     assert body["spreadsheet_url"] == spreadsheet_file["webViewLink"]
     assert body["folder_url"].endswith(folder["id"])
 

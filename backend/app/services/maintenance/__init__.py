@@ -1,4 +1,4 @@
-"""Keeping LedgerPilot healthy (plan §11, reliability).
+"""Keeping Datadensity office healthy (plan §11, reliability).
 
 - monitor.py       background jobs: counts, failures, retry
 - housekeeping.py  old sessions, finished jobs and idempotency keys removed

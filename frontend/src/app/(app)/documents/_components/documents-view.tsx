@@ -69,7 +69,7 @@ export function DocumentsView() {
           description={
             filtered
               ? "Try another filter or search."
-              : "Upload a bill, receipt or invoice above. LedgerPilot reads it, checks the numbers and drafts the expense or invoice for you to confirm."
+              : "Upload a bill, receipt or invoice above. Datadensity office reads it, checks the numbers and drafts the expense or invoice for you to confirm."
           }
         />
       ) : (

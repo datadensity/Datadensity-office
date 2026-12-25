@@ -184,7 +184,7 @@ def render(d: PayslipDetails) -> bytes:
         Spacer(1, 14 * mm / 4),
         p(
             "Tax is worked out under the new tax regime. This payslip was issued electronically "
-            "by LedgerPilot on behalf of the company and needs no signature.",
+            "by Datadensity office on behalf of the company and needs no signature.",
             SMALL,
         ),
     ]

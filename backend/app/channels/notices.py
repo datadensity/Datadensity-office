@@ -76,7 +76,7 @@ def slack_request_blocks(request: ApprovalRequest, link: str) -> list[dict[str, 
             "elements": [
                 {
                     "type": "mrkdwn",
-                    "text": f"{by} · <{link}|Open in LedgerPilot>",
+                    "text": f"{by} · <{link}|Open in Datadensity office>",
                 }
             ],
         },
@@ -107,7 +107,7 @@ def slack_outcome_blocks(request: ApprovalRequest, link: str) -> list[dict[str, 
         _section(f"*{request.summary}*\n{outcome_line(request)}"),
         {
             "type": "context",
-            "elements": [{"type": "mrkdwn", "text": f"<{link}|Open in LedgerPilot>"}],
+            "elements": [{"type": "mrkdwn", "text": f"<{link}|Open in Datadensity office>"}],
         },
     ]
 

@@ -81,5 +81,5 @@ async def check_integrity(
             if not cells.get(ROW_HASH):
                 report.add(RowIssue(number, rid, "Added by hand (no row hash)"))
             elif codec.is_manually_edited(tab, cells):
-                report.add(RowIssue(number, rid, "Edited outside LedgerPilot"))
+                report.add(RowIssue(number, rid, "Edited outside Datadensity office"))
     return reports

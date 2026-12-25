@@ -1,6 +1,6 @@
 """Employee files in the organisation's Drive (D-048).
 
-    LedgerPilot — <organisation>/
+    Datadensity office — <organisation>/
       HR/
         <code> <name>/     photo, Aadhaar, PAN, E-ID card, joining letter,
                            reimbursement receipts (D-049)
@@ -48,7 +48,7 @@ FIELD: dict[FileKind, str] = {
     FileKind.RELIEVING_LETTER: "relieving_letter_file_id",
 }
 
-# What the employee uploaded (shown as documents); the rest are drawn by LedgerPilot.
+# What the employee uploaded (shown as documents); the rest are drawn by Datadensity office.
 UPLOADED = (FileKind.PHOTO, FileKind.AADHAAR_FRONT, FileKind.AADHAAR_BACK, FileKind.PAN)
 
 LABEL: dict[FileKind, str] = {

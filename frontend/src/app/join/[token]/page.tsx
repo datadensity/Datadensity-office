@@ -22,7 +22,7 @@ export default function JoinPage({ params }: PageProps<"/join/[token]">) {
         </Suspense>
       </main>
       <footer className="border-t border-line px-5 py-5 text-center text-[11px] text-faint">
-        Your details are sent securely to your employer through LedgerPilot.
+        Your details are sent securely to your employer through Datadensity office.
       </footer>
     </div>
   );
