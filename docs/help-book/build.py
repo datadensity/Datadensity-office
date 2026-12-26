@@ -487,8 +487,8 @@ s += table(
         ],
         [
             "Integrations",
-            "Connections to Google Drive, the spreadsheet and Gmail, and the <b>Mail memory</b>: how many emails the "
-            "Copilot can search, and <b>Forget mail memory</b> (owner only; nothing is deleted from Gmail).",
+            "Connections to Google Drive, the spreadsheet, Gmail, Slack and WhatsApp, and the <b>Company memory</b>: "
+            "the emails, chats and files the Copilot can search.",
         ],
         [
             "Settings",
@@ -524,25 +524,41 @@ s += says(
         "What's our bank balance?",
     ]
 )
-s.append(P("To find something in your email", h2))
+s.append(P("To find anything: emails, chats, files", h2))
 s += says(
     [
         "Bring out all the invoices over 2.5 lakh from my email.",
         "What did Airtel bill us in December?",
         "Find the email where the landlord sent the new rent agreement.",
+        "What did we agree with Globex about the discount?",
+        "What was said in the sales channel on Slack last week?",
+        "When did Suresh say the truck would reach Nashik? It was on WhatsApp.",
     ]
 )
 s += box(
-    "How email search works",
+    "The company memory",
     [
-        "■ From the day Gmail is connected, every new email is kept for searching, with the text of its PDFs. "
-        "Older mail isn't copied: for it, the Copilot looks in Gmail by words.",
+        "■ The app keeps the company's emails (received and sent), Slack channels, WhatsApp messages to the business "
+        "number and every document, as they come and from the last 3 years. Old ones are only searchable: "
+        "they never fill your Inbox or Documents.",
         "■ Amounts come from the documents attached to emails, as the app read them. "
         "An invoice written in the email itself (an order confirmation, for example) is saved as a PDF and read too, "
         "even when the subject doesn't say “invoice”.",
-        "■ Each email found has a link that opens it in Gmail.",
-        "■ Only owners and admins can search the company's email.",
+        "■ For old emails the app works out the amount by itself, without AI, and says so. Check those before you rely on them.",
+        "■ Emails, Slack messages and documents have a link that opens the original. WhatsApp messages show their text.",
+        "■ Only owners and admins can search it. In Slack, ask in a direct message to the app: it won't answer in a channel, "
+        "where everyone could read it.",
+        "■ Tell your staff that company email and channels are kept and searchable. Private messages between people are not.",
     ],
+)
+s.append(P("To add old WhatsApp chats, groups or personal numbers", h2))
+s += steps(
+    [
+        "WhatsApp doesn't let any app read these, so you hand them over yourself. On the phone, open the chat, open its menu "
+        "and choose <b>Export chat</b>, then <b>Without media</b>. Send the file to your computer.",
+        "In Datadensity office: <b>Integrations → Company memory → Add a WhatsApp chat</b>, and choose the file.",
+        "Do it again whenever you like. Only the new messages are added.",
+    ]
 )
 s.append(P("What happens next", h2))
 s += steps(
@@ -1297,7 +1313,8 @@ s += table(
             "Copilot: “Which invoices are overdue?” or Invoices → <b>Overdue</b>",
         ],
         ["See what I owe", "Copilot: “How much do we owe vendors?”"],
-        ["Find something in my email", "Copilot: “Invoices over 2.5 lakh from my email”"],
+        ["Find an old email, chat or file", "Copilot: ask in your own words, e.g. “what did the landlord say about the deposit?”"],
+        ["Make an old WhatsApp chat searchable", "Export chat on the phone → <b>Integrations → Company memory → Add a WhatsApp chat</b>"],
         [
             "Speak instead of type",
             "Copilot → <b>Speak</b> → talk → <b>Stop</b> → check → <b>Enter</b>",

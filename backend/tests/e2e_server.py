@@ -19,6 +19,7 @@ endpoints under /__e2e (no authentication, by design) for the browser tests:
 import argparse
 import email
 import tempfile
+from datetime import UTC, datetime, timedelta
 from email import policy
 from pathlib import Path
 from typing import Any
@@ -71,6 +72,7 @@ class MailIn(BaseModel):
     text: str = ""
     labels: list[str] = ["INBOX"]
     pdf_name: str | None = None  # attach a small PDF with this file name
+    days_ago: int = 0  # already in the mailbox for this long, not new mail
 
 
 class CopilotIn(BaseModel):
@@ -186,6 +188,8 @@ def _control(
             text=body.text,
             files=files,
             labels=tuple(body.labels),
+            received=datetime.now(UTC) - timedelta(days=body.days_ago) if body.days_ago else None,
+            arrived=not body.days_ago,
         )
         return {"id": message_id}
 

@@ -20,6 +20,7 @@ from app.jobs.queue import JobQueue
 from app.services.channels.connections import ChannelDirectory
 from app.services.channels.gateway import ChannelFailure, ChannelGateway, channel_errors
 from app.services.channels.gmail_sync import queue_sync
+from app.services.mail_memory.imports import EMAIL, SLACK, ImportStates
 from app.services.organization_service import MANAGERS, OrganizationService
 
 logger = logging.getLogger(__name__)
@@ -83,7 +84,9 @@ class ChannelSetup:
         queue: JobQueue,
         settings: Settings,
         tokens: GoogleAccessTokens,
+        imports: ImportStates | None = None,
     ) -> None:
+        self._imports = imports  # None when the company memory is turned off
         self._d = ChannelDirectory(db, cipher)
         self._orgs = OrganizationService(db)
         self._gateway = gateway
@@ -172,6 +175,8 @@ class ChannelSetup:
         )
         await self._d.db.commit()
         await queue_sync(self._queue, org_id)
+        if self._imports is not None:  # past mail, into the memory only (D-058)
+            await self._imports.start(org_id, EMAIL, google_email.lower())
 
     async def sync_gmail(self, user: User, org_id: uuid.UUID) -> None:
         await self._manager(user, org_id)
@@ -224,6 +229,9 @@ class ChannelSetup:
             secret=install.bot_token,
             settings={"bot_user_id": install.bot_user_id, "team_name": install.team_name},
         )
+        await self._d.db.commit()
+        if self._imports is not None:
+            await self._imports.start(org_id, SLACK, install.team_id)
         logger.info("slack connected", extra={"organization_id": str(org_id)})
 
     # --- WhatsApp ---------------------------------------------------------------------

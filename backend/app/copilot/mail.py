@@ -1,5 +1,5 @@
-"""The copilot's mail questions (D-056): from its reading to a mail search, and
-from the emails found to the table under the answer. Pure."""
+"""The copilot's questions to the company memory (D-056, D-058): from its reading to
+a search, and from what was found to the table under the answer. Pure."""
 
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
@@ -17,6 +17,14 @@ KIND_LABEL = {
     DocumentType.PAYMENT_CONFIRMATION.value: "Payment",
     DocumentType.CREDIT_NOTE.value: "Credit note",
     DocumentType.OTHER.value: "Document",
+}
+
+
+SOURCE_LABEL = {
+    "email": "Email",
+    "slack": "Slack",
+    "whatsapp": "WhatsApp",
+    "document": "Document",
 }
 
 
@@ -55,8 +63,27 @@ def mail_query(u: Understanding, base_currency: str) -> tuple[MailQuery, list[st
         sender=u.mail_from or u.vendor_name or u.customer_name,
         date_from=_date(u.date_from, "start date", notes),
         date_to=_date(u.date_to, "end date", notes),
+        source=u.mail_source,
     )
     return q, notes
+
+
+def _link(hit: MailHit) -> str | None:
+    if hit.link:
+        return hit.link
+    return gmail_link(hit) if hit.source == "email" else None
+
+
+def excerpts(found: MailFound) -> str:
+    """Longer parts of the best matches, for phrasing the answer (the table shows a
+    line of each)."""
+    parts = [
+        f"[{SOURCE_LABEL.get(h.source, h.source)}{f' {h.place}' if h.place else ''}, "
+        f"{h.received_at.date()}, {h.sender}: {h.subject}]\n{h.excerpt}"
+        for h in found.hits
+        if h.excerpt
+    ]
+    return "\n\nText of the best matches:\n\n" + "\n\n".join(parts) if parts else ""
 
 
 def gmail_link(hit: MailHit) -> str:
@@ -68,8 +95,9 @@ def gmail_link(hit: MailHit) -> str:
 def mail_result(found: MailFound, q: MailQuery, notes: list[str]) -> QueryResult:
     facts = found.how == "facts"
     columns = [
-        Column("subject", "Email"),
-        Column("received", "Received", "date"),
+        Column("subject", "What"),
+        Column("where", "Where"),
+        Column("received", "Date", "date"),
         Column("sender", "From"),
     ]
     if facts:
@@ -85,6 +113,7 @@ def mail_result(found: MailFound, q: MailQuery, notes: list[str]) -> QueryResult
         Row(
             cells={
                 "subject": h.subject or "(no subject)",
+                "where": h.place or SOURCE_LABEL.get(h.source, h.source),
                 "received": h.received_at.date().isoformat(),
                 "sender": h.sender,
                 "kind": KIND_LABEL.get(h.kind, h.kind),
@@ -93,19 +122,19 @@ def mail_result(found: MailFound, q: MailQuery, notes: list[str]) -> QueryResult
                 "amount": "" if h.amount is None else str(h.amount),
                 "currency": h.currency,
                 "snippet": h.snippet,
-                "found_in": "" if h.found_in == "email" else h.found_in,
+                "found_in": "" if h.found_in in ("email", "message", "chat") else h.found_in,
             },
-            href=gmail_link(h),
+            href=_link(h),
         )
         for h in found.hits
     ]
-    title = "Documents in your email" if facts else "Emails"
+    title = "Documents found" if facts else "Found in the company memory"
     if not found.hits:
         empty = (
-            "No emailed documents match. The memory holds mail from the day Gmail was "
-            "connected, and amounts are known once the document reader has read a document."
+            "No documents match. An amount is known once a document has been read, or when "
+            "a past invoice's text shows its total."
             if q.structured
-            else "No emails match."
+            else "Nothing in the company memory matches."
         )
         notes = [*notes, empty]
     return QueryResult(

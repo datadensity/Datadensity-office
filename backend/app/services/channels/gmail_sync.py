@@ -4,8 +4,8 @@ Polls Gmail's history (every few minutes, and on "Sync now") instead of
 push notifications, which need a Pub/Sub topic per deployment (D-030). The
 first sync looks back two days; later ones continue from the saved history id.
 Only relevant messages (app/channels/rules.py) become IncomingMessages in the
-Inbox. Every new message (relevant or not) is also queued for the mail memory
-(D-056), so the copilot can search it later.
+Inbox. Every new message (relevant or not), and what the mailbox sent, is also
+queued for the company memory (D-056, D-058), so the copilot can search it later.
 """
 
 import asyncio
@@ -25,6 +25,7 @@ from app.services.channels.connections import ChannelDirectory
 from app.services.channels.gateway import ChannelFailure, ChannelGateway, channel_errors
 from app.services.channels.pipeline import enqueue_message
 from app.services.mail_memory.indexer import queue_index
+from app.services.mail_memory.store import MailStore
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ GMAIL_SYNC = "gmail_sync"
 FIRST_SYNC_QUERY = "in:inbox newer_than:2d"
 FIRST_SYNC_LIMIT = 25
 SYNC_LIMIT = 50
+SENT_QUERY = "in:sent newer_than:2d"
 SKIP_LABELS = frozenset({"DRAFT", "SPAM", "TRASH", "CHAT"})
 
 
@@ -122,6 +124,8 @@ class GmailSync:
                     if await self._relevant(org_id, m):
                         await enqueue_message(self._queue, org_id, to_incoming(m))
                         taken += 1
+                if self._memory:
+                    await self._remember_sent(org_id, gmail)
         except ChannelFailure as exc:
             async with self._gateway.directory() as d:
                 conn = await d.connection(org_id, Channel.GMAIL)
@@ -134,6 +138,15 @@ class GmailSync:
                 await d.update_settings(conn, history_id=latest)
                 await d.record_ok(conn, synced=True)
         logger.info("gmail synced", extra={"checked": len(ids), "taken": taken})
+
+    async def _remember_sent(self, org_id: uuid.UUID, gmail: GmailClient) -> None:
+        """Sent mail, for the memory only: half of a conversation is what we wrote."""
+        ids = await gmail.recent(SENT_QUERY, limit=SYNC_LIMIT)
+        async with self._gateway.directory() as d:
+            known = await MailStore(d.db).known(org_id, ids)
+        for message_id in ids:
+            if message_id not in known:
+                await queue_index(self._queue, org_id, message_id)
 
     async def _new_ids(self, gmail: GmailClient, history_id: str | None) -> tuple[list[str], str]:
         if history_id:

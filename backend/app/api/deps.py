@@ -35,6 +35,7 @@ from app.services.documents.store import DriveDocumentStore
 from app.services.finance.context import FinanceContext
 from app.services.google_credential_service import GoogleCredentialService
 from app.services.health_service import HealthService
+from app.services.mail_memory.imports import ImportStates
 from app.services.maintenance.backups import BackupService
 from app.services.maintenance.drive_events import queue_arrange
 from app.services.maintenance.integrity import IntegrityService
@@ -302,6 +303,9 @@ def get_channel_setup(request: Request, db: DbDep, settings: SettingsDep) -> Cha
         state.job_queue,
         settings,
         state.google_workspace.tokens,
+        ImportStates(state.session_factory, state.job_queue)
+        if settings.mail_memory_enabled
+        else None,
     )
 
 
@@ -316,8 +320,9 @@ def get_accounting_setup(request: Request, db: DbDep, settings: SettingsDep) -> 
 AccountingSetupDep = Annotated[AccountingSetup, Depends(get_accounting_setup)]
 
 
-def get_webhooks(request: Request) -> Webhooks:
-    return Webhooks(request.app.state.channels, request.app.state.job_queue)
+def get_webhooks(request: Request, settings: SettingsDep) -> Webhooks:
+    state = request.app.state
+    return Webhooks(state.channels, state.job_queue, memory=settings.mail_memory_enabled)
 
 
 WebhooksDep = Annotated[Webhooks, Depends(get_webhooks)]

@@ -41,6 +41,7 @@ const EXAMPLES = [
   "How much do we owe vendors?",
   "What did we spend this month?",
   "Find the invoices over ₹2,50,000 in my email.",
+  "What was said about the office lease on Slack or WhatsApp?",
 ];
 
 type Entry =
@@ -360,7 +361,7 @@ export function CopilotView() {
             placeholder={
               voice.listening
                 ? "Listening… speak, then press Stop and check the text"
-                : "Describe a transaction, or ask about your books or your email"
+                : "Describe a transaction, or ask about your books, emails, chats and documents"
             }
             rows={3}
             disabled={busy || opening}

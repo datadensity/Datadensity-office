@@ -151,7 +151,7 @@ Use the **session** pooler (port 5432). The direct connection is IPv6-only, whic
 | `TOKEN_ENCRYPTION_KEYS` | From B4 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | From B1 |
 | `ANTHROPIC_API_KEY` | From B2 |
-| `VOYAGE_API_KEY` | Optional: search email by meaning (dash.voyageai.com → **API keys**). Without it the copilot searches email by words |
+| `VOYAGE_API_KEY` | Recommended: search emails, chats and documents by meaning (dash.voyageai.com → **API keys**; the first 200 million tokens are free). Without it the copilot searches by words |
 | `SENTRY_DSN` | Leave empty (optional error tracking, sentry.io) |
 
 3. **Apply.** The first build takes 5–10 minutes. The container runs the database migrations, then starts.
@@ -176,11 +176,14 @@ If sign-in returns to the login page, the redirect URI doesn't exactly match the
 2. **Basic Information → App Credentials:** add `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` in Render's **Environment** tab → **Save**. Wait for the restart (1–2 minutes): Slack checks the URLs below immediately.
 3. **OAuth & Permissions:**
    - Redirect URL `https://<address>/api/v1/integrations/slack/callback`
-   - Bot token scopes: `app_mentions:read`, `chat:write`, `files:read`, `im:history`, `im:read`, `im:write`, `users:read`, `users:read.email`
-4. **Event Subscriptions:** on. Request URL `https://<address>/api/v1/webhooks/slack/events`. Bot events `app_mention`, `message.im`. **Save**.
+   - Bot token scopes: `app_mentions:read`, `channels:history`, `channels:join`, `channels:read`, `chat:write`, `files:read`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`, `users:read`, `users:read.email`
+4. **Event Subscriptions:** on. Request URL `https://<address>/api/v1/webhooks/slack/events`. Bot events `app_mention`, `message.im`, `message.channels`, `message.groups`. **Save**.
 5. **Interactivity & Shortcuts:** on. Request URL `https://<address>/api/v1/webhooks/slack/interactions`. **Save**.
 6. **App Home → Show Tabs:** Messages Tab on, and allow users to send messages.
-7. In Datadensity office as owner or admin: **Integrations → Channels → Add to Slack → Allow**.
+7. In Datadensity office as owner or admin: **Integrations → Channels → Add to Slack → Allow**. The app joins every public channel and starts bringing in past messages (Integrations → **Company memory**).
+8. For a private channel, invite the app there: `/invite @Datadensity office`.
+
+**Connected before the company memory (D-058)?** Add the scopes `channels:history`, `channels:join`, `channels:read`, `groups:history`, `groups:read` and the events `message.channels`, `message.groups`, then press **Reconnect** next to Slack. Slack's free plan only gives an app the last 90 days of messages.
 
 Integrations → Channels lists these addresses under "Addresses for the Slack and Meta app settings". Slack users are matched to members by profile email; anyone else can only send documents.
 

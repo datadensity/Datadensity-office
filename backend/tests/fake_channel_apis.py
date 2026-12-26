@@ -22,6 +22,11 @@ class FakeChannelApis:
         self.slack_posts: list[dict[str, Any]] = []
         self.slack_updates: list[dict[str, Any]] = []
         self.slack_views: list[dict[str, Any]] = []
+        # Channels: {"id", "name", "is_member", "is_private", "is_archived"} and their
+        # messages, oldest first ("replies" holds a thread's answers).
+        self.slack_channels: list[dict[str, Any]] = []
+        self.slack_history: dict[str, list[dict[str, Any]]] = {}
+        self.slack_missing_scope = False
         self.media: dict[str, tuple[str, bytes]] = {}  # media id -> (mime, content)
         self.wa_sent: list[dict[str, Any]] = []
         self.wa_fail_code: int | None = None
@@ -78,6 +83,10 @@ class FakeChannelApis:
         if method == "users.info":
             user = self.slack_users.get(request.url.params.get("user", ""))
             return _ok(user=user) if user else _ok(False, error="user_not_found")
+        if method == "auth.test":
+            return _ok(url="https://acme.slack.com/")
+        if method.startswith("conversations."):
+            return self._conversations(method, request.url.params, body)
         if method == "users.lookupByEmail":
             email = request.url.params.get("email", "")
             user = next(
@@ -99,6 +108,37 @@ class FakeChannelApis:
         if method == "auth.revoke":
             return _ok(revoked=True)
         return _ok(False, error="unknown_method")
+
+    def _conversations(self, method: str, params: Any, body: Any) -> httpx.Response:
+        if self.slack_missing_scope:
+            return _ok(False, error="missing_scope")
+        if method == "conversations.list":
+            return _ok(channels=self.slack_channels)
+        wanted = body.get("channel") or params.get("channel")
+        channel = next((c for c in self.slack_channels if c["id"] == wanted), None)
+        if channel is None:
+            return _ok(False, error="channel_not_found")
+        if method == "conversations.info":
+            return _ok(channel=channel)
+        if method == "conversations.join":
+            channel["is_member"] = True
+            return _ok(channel=channel)
+        if not channel.get("is_member"):
+            return _ok(False, error="not_in_channel")
+        messages = self.slack_history.get(channel["id"], [])
+        if method == "conversations.replies":
+            parent = next(m for m in messages if m["ts"] == params["ts"])
+            return _ok(messages=[parent, *parent["replies"]])
+        start = int(params.get("cursor") or 0)
+        limit = min(int(params["limit"]), 2)  # small pages, to exercise the paging
+        newest = [
+            {k: v for k, v in m.items() if k != "replies"}
+            | ({"reply_count": len(m["replies"])} if m.get("replies") else {})
+            for m in reversed(messages)
+            if float(m["ts"]) > float(params["oldest"])
+        ]
+        more = str(start + limit) if len(newest) > start + limit else ""
+        return _ok(messages=newest[start : start + limit], response_metadata={"next_cursor": more})
 
     # --- Graph (WhatsApp) -------------------------------------------------------------
 

@@ -167,9 +167,14 @@ export function ChannelsPanel({ orgId, overview, connected, errorCode }: Channel
           actions={
             manage &&
             (by.SLACK ? (
-              <Button variant="secondary" disabled={pending} onClick={() => disconnect("SLACK")}>
-                Disconnect
-              </Button>
+              <>
+                <a href={slackConnectUrl(orgId)} className={buttonClass("secondary")}>
+                  Reconnect
+                </a>
+                <Button variant="secondary" disabled={pending} onClick={() => disconnect("SLACK")}>
+                  Disconnect
+                </Button>
+              </>
             ) : (
               <a href={slackConnectUrl(orgId)} className={buttonClass("primary")}>
                 Add to Slack

@@ -46,6 +46,7 @@ class GmailMessage:
     received_at: datetime
     label_ids: tuple[str, ...]
     attachments: list[GmailAttachment] = field(default_factory=list)
+    to: str = ""
 
 
 @dataclass(frozen=True)
@@ -175,6 +176,7 @@ def parse_message(body: dict[str, Any]) -> GmailMessage:
         received_at=datetime.fromtimestamp(internal, UTC),
         label_ids=tuple(body.get("labelIds", [])),
         attachments=attachments,
+        to=headers.get("to", ""),
     )
 
 

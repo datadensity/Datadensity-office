@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { AccountingPanel } from "@/components/integrations/accounting-panel";
 import { ChannelsPanel } from "@/components/integrations/channels-panel";
-import { MailMemoryPanel } from "@/components/integrations/mail-memory-panel";
+import { CompanyMemoryPanel } from "@/components/integrations/company-memory-panel";
 import { SyncLog } from "@/components/integrations/sync-log";
 import { GoogleConnectionCard } from "@/components/integrations/google-connection-card";
 import { SpreadsheetCard } from "@/components/integrations/spreadsheet-card";
@@ -67,10 +67,10 @@ export function IntegrationsView() {
         />
       </Panel>
 
-      <Panel title="Mail memory">
-        <MailMemoryPanel
+      <Panel title="Company memory">
+        <CompanyMemoryPanel
           orgId={org.id}
-          gmailConnected={Boolean(channels.data?.connections.some((c) => c.channel === "GMAIL"))}
+          connections={(channels.data?.connections ?? []).map((c) => c.channel).join()}
         />
       </Panel>
 

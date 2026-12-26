@@ -296,6 +296,9 @@ class MessagePipeline:
             organization_name=org.name,
             mail=self._mail,
             mail_allowed=member.role in MANAGERS,
+            # In a Slack channel the answer is read by everyone there.
+            private=message.channel != Source.SLACK
+            or message.reply_to.get("channel", "").startswith("D"),
         )
         try:
             answer = await copilot.ask(text[:2000], [])

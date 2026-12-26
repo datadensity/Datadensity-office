@@ -1,5 +1,5 @@
-"""What a mail search asks and finds (D-056). Pure data, shared by the search
-service and the copilot."""
+"""What a search of the company memory asks and finds (D-056, D-058). Pure data,
+shared by the search service and the copilot."""
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -19,6 +19,8 @@ KINDS: dict[str, tuple[str, ...]] = {
     "any_document": (),
 }
 
+SOURCES = ("email", "slack", "whatsapp", "document")
+
 
 @dataclass(frozen=True)
 class MailQuery:
@@ -30,6 +32,7 @@ class MailQuery:
     sender: str = ""
     date_from: date | None = None
     date_to: date | None = None
+    source: str = ""  # one of SOURCES, or "" for all of them
 
     @property
     def structured(self) -> bool:
@@ -51,6 +54,10 @@ class MailHit:
     number: str = ""
     amount: Decimal | None = None
     currency: str = ""
+    source: str = "email"
+    place: str = ""  # Slack channel or WhatsApp chat
+    link: str = ""  # opens the original; an email's is built from its ids
+    excerpt: str = ""  # a longer part of the text, for phrasing the answer
 
 
 @dataclass(frozen=True)

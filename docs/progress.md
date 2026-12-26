@@ -2,7 +2,7 @@
 
 Where Datadensity office stands against [plan.md](plan.md). Two separate questions per phase:
 
-- **Built:** the code exists and passes the automated tests (399 backend tests on SQLite and Postgres, frontend typecheck, lint and build, CI on every push). The tests use fakes for Google, Claude, Slack, Meta and Xero.
+- **Built:** the code exists and passes the automated tests (424 backend tests on SQLite and Postgres, 10 browser tests, frontend typecheck, lint and build, CI on every push). The tests use fakes for Google, Claude, Slack, Meta and Xero.
 - **Tried by hand:** someone used it in a browser against the real services. Only this proves the real integrations work.
 
 | # | Phase | Built | Tried by hand |
@@ -30,6 +30,7 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 | 21 | One mailbox per organisation, replaced only when confirmed (D-055) | Yes (API test and `06-team`) | No |
 | 22 | Mail memory: the copilot searches new email and its documents; invoices in the email body are filed (D-056) | Yes: SQLite, Postgres with and without pgvector, `07-mail-memory` | No |
 | 23 | Copilot chats are kept: New chat, history, reopened after leaving the page (D-057) | Yes: API tests, `08-copilot-chats` | No |
+| 24 | Company memory: past and sent email, Slack channels, WhatsApp and all documents, searched from the copilot (D-058) | Yes: SQLite, Postgres with and without pgvector, `07-mail-memory` | No |
 
 ## Now
 
@@ -73,12 +74,12 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 - Payments by instruction work in the Copilot (D-047); from email, Slack and WhatsApp messages, payment confirmations and credit notes still propose nothing.
 - Banking: no statement import or reconciliation yet (part 2), no live bank feeds (part 3). One currency per account; no cheque clearing dates.
 - HR: payroll is new regime and TDS only (no PF, ESI, professional tax, old regime or investment declarations); Form 138 and Form 130 are filed by the CA from the TDS register; 2026-27 rates rest on secondary sources until the CA confirms; at most 200 people per run. No experience certificate or full and final statement. A leaver can't be re-hired under the same code. Claims are in one currency, the organisation's; no claim advances or per-category limits. The policies template is a starting point, not legal advice.
-- Copilot conversations live in the browser tab only. Drafts can't be opened in the full form before saving.
+- Copilot drafts can't be opened in the full form before saving.
 - Lists return everything (no pagination). Sheets read quota is the expected limit; add a short read cache if it is hit.
 - Xero: payments, credit notes, attachments and contact updates are not synced; edits after sending are not resent. TallyPrime later.
 - WhatsApp numbers are linked without a confirmation code. No email notifications.
 - Sidebar counts refresh on a timer. Activity shows "Updated", not what changed.
 - Frontend has no unit tests (browser flows: D-054). The frontend CSP still allows `'unsafe-inline'` scripts.
 - Gmail for other companies needs Google's restricted-scope verification (CASA).
-- Mail memory: new mail only (from the day Gmail is connected); scanned documents are found through what the reader read, not OCR; email search through Slack or WhatsApp works for managers but answers without the table.
+- Company memory: one mailbox per organisation, not each employee's. WhatsApp chats outside the business number come in only as exported files, and not by themselves. No Slack direct messages between people. Past scans and photos have no searchable text. Amounts of past invoices are read by rules and can be wrong. Asked through Slack or WhatsApp, the answer comes without the table.
 - Payment execution is outside the MVP (plan §7.4).

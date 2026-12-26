@@ -41,6 +41,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
     true,
 )
@@ -491,8 +492,9 @@ class EmployeeSession(Base):
 
 
 class MailMessage(Base):
-    """One email of the organisation's connected mailbox, kept for the copilot's
-    mail search (D-056). Only mail that arrived after the mailbox was connected."""
+    """One item of the company memory (D-056, D-058): an email, a Slack or WhatsApp
+    message (or a day of an imported WhatsApp chat), or a document. `gmail_id` is the
+    item's key: Gmail's id, or "slack:…", "whatsapp:…", "doc:…" (services/mail_memory)."""
 
     __tablename__ = "mail_messages"
     __table_args__ = (
@@ -512,6 +514,10 @@ class MailMessage(Base):
     subject: Mapped[str] = mapped_column(String(500))
     received_at: Mapped[datetime]
     attachment_names: Mapped[str] = mapped_column(Text, default="")  # one per line
+    # email | slack | whatsapp | document (mail_memory/query.py SOURCES)
+    source: Mapped[str] = mapped_column(String(16), default="email", server_default="email")
+    place: Mapped[str] = mapped_column(String(255), default="", server_default="")  # channel, chat
+    link: Mapped[str] = mapped_column(String(500), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
@@ -563,7 +569,33 @@ class MailFact(Base):
     subject: Mapped[str] = mapped_column(String(500))
     sender: Mapped[str] = mapped_column(String(320))
     received_at: Mapped[datetime]
+    # Found in the text of past mail by rules, not by the document reader (D-058).
+    estimated: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class MemoryImport(Base):
+    """How far the import of the past has got, per organisation and source (D-058):
+    email | slack | records. `cursor` is the importer's own place (JSON); `step`
+    counts its saved steps and names the next job."""
+
+    __tablename__ = "memory_imports"
+    __table_args__ = (UniqueConstraint("organization_id", "source"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    source: Mapped[str] = mapped_column(String(16))
+    account: Mapped[str] = mapped_column(String(320), default="")  # the mailbox or workspace
+    state: Mapped[str] = mapped_column(String(16))  # running | done | stopped | full | error
+    step: Mapped[int] = mapped_column(default=0)
+    cursor: Mapped[str] = mapped_column(Text, default="{}")
+    imported: Mapped[int] = mapped_column(default=0)
+    reached: Mapped[datetime | None]  # the oldest item so far
+    error: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
 
 class CopilotChat(Base):

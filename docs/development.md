@@ -91,6 +91,10 @@ On Windows, any script that edits source files must read and write UTF-8 explici
 | `JOB_POLL_SECONDS` | `2` | How often an idle worker checks for due jobs (new jobs wake it immediately in-process). |
 | `PUBLIC_API_URL` | `http://localhost:8000` | This API's public HTTPS address (derived from `APP_URL` in production). Slack's and Xero's redirect URLs and the webhook addresses shown in Integrations are built from it. |
 | `GMAIL_ENABLED` | `true` | Gmail uses the Google client above (scope `gmail.readonly`, restricted: [setup.md](setup.md) B10). |
+| `MAIL_MEMORY_ENABLED` | `true` | The company memory (D-056, D-058). |
+| `VOYAGE_API_KEY` / `VOYAGE_MODEL` | unset / `voyage-4-lite` | Search by meaning; without a key, by words. |
+| `MEMORY_HISTORY_YEARS` | `3` | How far back past email and Slack messages are brought in; `0` = everything. |
+| `MEMORY_MAX_MB` | `350` | Imports of the past pause at this size; new items are always kept. |
 | `GMAIL_POLL_MINUTES` | `5` | How often connected mailboxes are checked (also on "Check now"). |
 | `SLACK_CLIENT_ID` / `SLACK_CLIENT_SECRET` / `SLACK_SIGNING_SECRET` | unset | Slack is available once all three are set. [setup.md](setup.md) B7 |
 | `WHATSAPP_APP_SECRET` / `WHATSAPP_VERIFY_TOKEN` | unset | WhatsApp is available once both are set. Per-organisation number and token are entered in Integrations. [setup.md](setup.md) B8 |

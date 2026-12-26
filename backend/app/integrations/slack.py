@@ -21,10 +21,17 @@ API = "https://slack.com/api"
 AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 
 # Read DMs and mentions, read the files in them, reply, and find members by email.
+# channels:* and groups:* are for the company memory (D-058): join and read public
+# channels, and read the private ones the app is invited to.
 BOT_SCOPES = (
     "app_mentions:read",
+    "channels:history",
+    "channels:join",
+    "channels:read",
     "chat:write",
     "files:read",
+    "groups:history",
+    "groups:read",
     "im:history",
     "im:read",
     "im:write",
@@ -121,6 +128,57 @@ class SlackClient:
                 return None
             raise
         return _user(body["user"])
+
+    # --- Channels and their past (company memory, D-058) ------------------------------
+
+    async def workspace_url(self, token: str) -> str:
+        """The workspace's address, e.g. https://acme.slack.com/ (links to messages)."""
+        return str((await self._call("auth.test", token)).get("url") or "")
+
+    async def channels(self, token: str) -> list[dict[str, Any]]:
+        """Public channels, and the private ones the app is in."""
+        found: list[dict[str, Any]] = []
+        cursor = ""
+        while True:
+            params = {"types": "public_channel,private_channel", "limit": "200"}
+            if cursor:
+                params["cursor"] = cursor
+            body = await self._call("conversations.list", token, params=params)
+            found += body.get("channels", [])
+            cursor = _next(body)
+            if not cursor:
+                return found
+
+    async def channel_name(self, token: str, channel: str) -> str:
+        body = await self._call("conversations.info", token, params={"channel": channel})
+        return str(body["channel"].get("name") or channel)
+
+    async def join(self, token: str, channel: str) -> None:
+        await self._call("conversations.join", token, json={"channel": channel})
+
+    async def history(
+        self, token: str, channel: str, *, oldest: float, cursor: str, limit: int
+    ) -> tuple[list[dict[str, Any]], str]:
+        """A page of a channel's messages, newest first, and the next page's cursor."""
+        params = {"channel": channel, "oldest": f"{oldest:.6f}", "limit": str(limit)}
+        if cursor:
+            params["cursor"] = cursor
+        body = await self._call("conversations.history", token, params=params)
+        return body.get("messages", []), _next(body)
+
+    async def replies(self, token: str, channel: str, ts: str) -> list[dict[str, Any]]:
+        """A thread's answers, without the message they answer."""
+        found: list[dict[str, Any]] = []
+        cursor = ""
+        while True:
+            params = {"channel": channel, "ts": ts, "limit": "200"}
+            if cursor:
+                params["cursor"] = cursor
+            body = await self._call("conversations.replies", token, params=params)
+            found += [m for m in body.get("messages", []) if m.get("ts") != ts]
+            cursor = _next(body)
+            if not cursor:
+                return found
 
     # --- Messages ---------------------------------------------------------------------
 
@@ -226,6 +284,10 @@ class SlackClient:
                 raise SlackError(f"http_{res.status_code}")
             return res
         raise SlackError("unreachable", retryable=True)  # pragma: no cover
+
+
+def _next(body: dict[str, Any]) -> str:
+    return str((body.get("response_metadata") or {}).get("next_cursor") or "")
 
 
 def _user(u: dict[str, Any]) -> SlackUser:

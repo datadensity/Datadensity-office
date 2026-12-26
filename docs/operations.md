@@ -42,6 +42,13 @@ Operator equivalent: `UPDATE jobs SET status='QUEUED', attempts=0, run_after=now
 3. A job that crashed its worker is picked up again when its lease expires (20 minutes). On its last attempt it is marked failed instead of looping.
 4. Sustained load: move to a paid Render plan, or run a separate worker (`python -m app.worker`) and set `REDIS_URL` (D-038).
 
+### The company memory is full, or an import stopped
+Integrations → **Company memory** shows each import and its reason.
+- **Full:** the memory reached `MEMORY_MAX_MB` (350). New items are still kept. On a paid database raise the value; on Supabase Free (500 MB in all) keep it. A lower `MEMORY_HISTORY_YEARS` only limits later imports: to go down in size, **Forget everything**, then **Import the past again**. Added WhatsApp chats must then be added again.
+- **Sizes, measured on Postgres 17 with vectors:** about 7 KB for a piece of 700 characters, somewhat more for a full one (1,500). A short message is one piece; an email with a long PDF is many. So 350 MB holds roughly 40,000–50,000 pieces.
+- **Speed, measured with 30,000 pieces on a laptop:** by meaning about 10 ms, by words 30–180 ms. The answer's own time is Claude's, a few seconds.
+- **Needs attention:** the message says what to do (for Slack, usually new permissions: [setup.md](setup.md) B7). It is tried again by itself after a day, or at once with **Import the past again**.
+
 ### Someone changed the spreadsheet by hand and broke it
 1. **Owner or admin:** Settings → Spreadsheet check → **Check now**. The table lists each problem with its tab and row. Typical causes are a deleted customer, an edited total, or a row typed in by hand.
 2. Small problems: fix the cell in Google Sheets. Use Google's **File → Version history** to see who changed what, and restore single cells.

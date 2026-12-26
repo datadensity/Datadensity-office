@@ -190,6 +190,7 @@ class FakeGoogleApis:
         labels: tuple[str, ...] = ("INBOX",),
         received: datetime | None = None,
         arrived: bool = True,
+        to: str = "",
     ) -> None:
         """A message arrives in the fake mailbox (now, unless `received` says when).
         With arrived=False it was already there: in the mailbox and its search, but
@@ -218,6 +219,7 @@ class FakeGoogleApis:
                 "headers": [
                     {"name": "From", "value": sender},
                     {"name": "Subject", "value": subject},
+                    *([{"name": "To", "value": to}] if to else []),
                 ],
                 "parts": parts,
             },
@@ -227,8 +229,25 @@ class FakeGoogleApis:
             self.gmail_added.append(message_id)
 
     def _search(self, q: str, limit: int) -> list[str]:
-        """Enough of Gmail's search: "in:inbox newer_than:Nd", or words joined by OR
-        (a `from:` filter compares the sender)."""
+        """Enough of Gmail's search: "in:inbox newer_than:Nd" (or in:sent), the whole
+        mailbox between two moments (newest first), or words joined by OR (a `from:`
+        filter compares the sender)."""
+        if q.startswith("-in:drafts -in:chats"):
+            after = re.search(r"after:(\d+)", q)
+            before = re.search(r"before:(\d+)", q)
+            hidden = {"DRAFT", "SPAM", "TRASH", "CHAT"}
+            found = [
+                (int(msg["internalDate"]) // 1000, i)
+                for i, msg in self.gmail.items()
+                if not hidden & set(msg["labelIds"])
+            ]
+            return [
+                i
+                for at, i in sorted(found, reverse=True)
+                if (not after or at > int(after[1])) and (not before or at < int(before[1]))
+            ][:limit]
+        if q.startswith("in:sent"):
+            return [i for i, msg in self.gmail.items() if "SENT" in msg["labelIds"]][:limit]
         if m := re.fullmatch(r"in:inbox newer_than:(\d+)d", q):
             since = (time.time() - int(m.group(1)) * 86400) * 1000
             return [

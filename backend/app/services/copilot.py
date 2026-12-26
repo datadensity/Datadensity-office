@@ -26,7 +26,7 @@ from app.copilot.drafts import (
     invoice_update_draft,
     payment_draft,
 )
-from app.copilot.mail import mail_query, mail_result
+from app.copilot.mail import excerpts, mail_query, mail_result
 from app.copilot.queries import Books, QueryResult, findings, run_query
 from app.copilot.understanding import (
     CopilotModel,
@@ -48,10 +48,15 @@ logger = logging.getLogger(__name__)
 HELP = (
     "I can draft invoices, expenses, customers and vendors, record a payment a customer "
     "made, change a draft invoice's due date or notes, find records, answer questions "
-    "about what is owed, overdue, spent, invoiced or in the bank, and search your email. "
+    "about what is owed, overdue, spent, invoiced or in the bank, and find anything in your "
+    "emails, chats and documents. "
     "What would you like to do?"
 )
-MAIL_MANAGERS_ONLY = "Only owners and admins can search the company's email."
+MAIL_MANAGERS_ONLY = "Only owners and admins can search the company's emails, chats and documents."
+MAIL_NOT_HERE = (
+    "Everyone in this channel would see the answer. Ask me in a direct message, or in "
+    "Datadensity office."
+)
 MAIL_OFF = "Mail search is turned off on this server (MAIL_MEMORY_ENABLED=false)."
 
 
@@ -77,12 +82,14 @@ class CopilotService:
         organization_name: str,
         mail: MailSearcher | None = None,
         mail_allowed: bool = False,
+        private: bool = True,
     ) -> None:
         self._ctx = ctx
         self._model = model
         self._organization_name = organization_name
         self._mail = mail
         self._mail_allowed = mail_allowed  # owners and admins: the mailbox is the company's
+        self._private = private  # only the person who asks reads the answer
 
     def _context(self) -> str:
         today = self._ctx.today()
@@ -199,13 +206,17 @@ class CopilotService:
             return CopilotReply(u.intent, MAIL_OFF)
         if not self._mail_allowed:
             return CopilotReply(u.intent, MAIL_MANAGERS_ONLY)
+        if not self._private:
+            return CopilotReply(u.intent, MAIL_NOT_HERE)
         q, notes = mail_query(u, self._ctx.base_currency)
         found = await self._mail.search(self._ctx.organization_id, q)
         result = mail_result(found, q, notes)
         reply = _plain_summary(result) if result.count else " ".join(result.notes)
         if result.count:
             with contextlib.suppress(CopilotUnavailable):
-                reply = await self._model.answer(message, findings(result), context=context)
+                reply = await self._model.answer(
+                    message, findings(result) + excerpts(found), context=context
+                )
         return CopilotReply(u.intent, reply, result=result)
 
 

@@ -56,8 +56,22 @@ from app.services.hr.payslip_notice import PayslipEmailJob
 from app.services.hr.reimbursements import REIMBURSEMENT_NOTICE
 from app.services.hr.relieving import EmployeeRelievingJob
 from app.services.hr.welcome import EmployeeWelcomeJob
-from app.services.mail_memory.indexer import INDEX_MAIL, MailFacts, MailIndexer
+from app.services.mail_memory.chats import REMEMBER_CHAT
+from app.services.mail_memory.history import MailHistory
+from app.services.mail_memory.imports import (
+    EMAIL,
+    EMBED_MEMORY,
+    MEMORY_IMPORT,
+    RECORDS,
+    SLACK,
+    ImportStates,
+    MemoryImportJob,
+    MemoryPoller,
+)
+from app.services.mail_memory.indexer import INDEX_MAIL, MailIndexer
+from app.services.mail_memory.records import DocumentMemory, RecordsImport
 from app.services.mail_memory.search import MailSearch
+from app.services.mail_memory.slack import SlackMemory
 from app.services.maintenance.backups import BackupService
 from app.services.maintenance.drive_events import ARRANGE_DRIVE, queue_arrange
 from app.services.maintenance.drive_folders import DriveFolders
@@ -77,7 +91,7 @@ from app.storage.idempotency import IdempotencyStore
 from app.storage.locks import WriteLock, create_write_lock
 
 SYSTEM_ACTOR = "system:document-reader"
-Poller = GmailPoller | AccountingPoller | MaintenancePoller
+Poller = GmailPoller | AccountingPoller | MaintenancePoller | MemoryPoller
 APPROVALS_ACTOR = "system:approvals"
 ACCOUNTING_ACTOR = "system:accounting"
 
@@ -185,11 +199,21 @@ class Runtime:
     def job_worker(self) -> JobWorker:
         memory = self.settings.mail_memory_enabled
         max_bytes = self.settings.max_upload_mb * 1024 * 1024
+        documents = DocumentMemory(self.session_factory, max_bytes=max_bytes)
+        indexer = MailIndexer(
+            self.channels,
+            self.session_factory,
+            self.embedder,
+            max_bytes=max_bytes,
+            frontend_url=self.settings.frontend_url,
+        )
+        years = self.settings.memory_history_years
+        slack = SlackMemory(self.channels, self.session_factory, years=years, max_bytes=max_bytes)
         processor = DocumentProcessor(
             self.open_organization,
             self.document_reader,
             max_bytes=max_bytes,
-            on_read=MailFacts(self.session_factory) if memory else None,
+            on_read=documents if memory else None,
         )
         executor = ApprovalExecutor(
             functools.partial(self.open_organization, actor=APPROVALS_ACTOR), self.job_queue
@@ -212,8 +236,22 @@ class Runtime:
                 EXECUTE_APPROVAL: then_arrange(executor),
                 PROCESS_MESSAGE: then_arrange(pipeline),
                 GMAIL_SYNC: GmailSync(self.channels, self.job_queue, memory=memory),
-                INDEX_MAIL: MailIndexer(
-                    self.channels, self.session_factory, self.embedder, max_bytes=max_bytes
+                INDEX_MAIL: indexer,
+                EMBED_MEMORY: indexer.embed_all,
+                REMEMBER_CHAT: slack.remember,
+                MEMORY_IMPORT: MemoryImportJob(
+                    self.session_factory,
+                    ImportStates(self.session_factory, self.job_queue),
+                    {
+                        EMAIL: MailHistory(
+                            self.channels, self.session_factory, indexer, years=years
+                        ),
+                        SLACK: slack.history,
+                        RECORDS: RecordsImport(
+                            self.open_organization, self.session_factory, documents
+                        ),
+                    },
+                    max_mb=self.settings.memory_max_mb,
                 ),
                 NOTIFY_APPROVAL: ApprovalNotifier(self.open_organization, self.channels, frontend),
                 CHANNEL_DECISION: then_arrange(
@@ -259,6 +297,10 @@ class Runtime:
                 ),
             )
         ]
+        if s.mail_memory_enabled:
+            found.append(
+                MemoryPoller(self.session_factory, self.job_queue, embeds=self.embedder is not None)
+            )
         if s.gmail_enabled:
             found.append(GmailPoller(self.channels, self.job_queue, minutes=s.gmail_poll_minutes))
         if s.xero_enabled:

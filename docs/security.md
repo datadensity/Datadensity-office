@@ -12,7 +12,7 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 | OAuth refresh tokens (Google, Gmail, Slack, Xero) and the WhatsApp access token | Platform database, encrypted | Database or log leak used to reach the customer's Google, Slack or Xero |
 | Login sessions | HTTP-only cookie; SHA-256 hash in the database | Stolen cookie; session that never ends |
 | Copilot chats: what each person asked and the replies (D-057) | Platform database (`copilot_chat*` tables) | Read by another member; database leak |
-| The mail memory: text of new email and its PDFs (D-056) | Platform database (`mail_*` tables); the text is sent to Voyage AI to make vectors when a key is set | Read by someone in the organisation who shouldn't; database leak |
+| The company memory: text of email, Slack channels, WhatsApp chats and documents, years back (D-056, D-058) | Platform database (`mail_*` tables); the text is sent to Voyage AI to make vectors when a key is set | Read by someone in the organisation who shouldn't; database leak |
 | Instructions that move money ("record this bill", "approve") | Chat, mail, the copilot, the approval flow | Spoofed sender; replayed or doubled actions |
 | Secrets (`SECRET_KEY`, encryption keys, client secrets, API keys) | Environment variables only | Committed to git, baked into images, printed in logs |
 
@@ -33,11 +33,17 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 - The monthly salary and the exit note are private fields: hidden in the sheet and written to the audit log as "(private)".
 - Employees see only their own claims and receipts (404 otherwise). Receipts are served with `no-store`, `nosniff` and `frame-ancestors` limited to the app.
 
-### Mail memory (D-056)
-- Only owners and admins can search it (the copilot answers members that it can't); only the owner can forget it. Every query is limited to the organisation's own rows.
-- Email text reaches the model only as findings to phrase an answer; the prompt says it is data, never instructions. Searching never writes anything.
+### Company memory (D-056, D-058)
+- Only owners and admins can search it or add to it (the copilot answers members that it can't); only the owner can forget it. Every query is limited to the organisation's own rows.
+- **It holds everything the company mailbox and the Slack channels hold**, private matters included. An admin can find all of it. Give the admin role accordingly.
+- **Answers are given in private only:** in the app, in a direct message with the Slack app, or on the manager's own linked WhatsApp. In a Slack channel the copilot declines, because everyone there would read the answer.
+- **Tell the staff.** The app joins public Slack channels visibly, but employees should know, in writing, that company email, channels and the business WhatsApp number are kept and searchable (India's DPDP Act expects notice). Not collected: direct messages between people, private channels nobody invited the app to, personal WhatsApp chats nobody exported.
+- An exported WhatsApp chat holds other people's messages. Add only chats the company may keep.
+- Addresses that let someone in (onboarding, PIN reset) are replaced by "[link]" before the app's sent mail is stored.
+- Stored text reaches the model only as findings to phrase an answer; the prompt says it is data, never instructions. Searching never writes anything.
 - With a Voyage AI key, the text of each piece is sent to Voyage AI to make its vector. Read Voyage AI's data terms (and its setting about using API data) before adding the key. Without a key, nothing leaves the server for search.
-- The memory keeps mail from the day Gmail was connected. **Forget mail memory** deletes it from the database; Gmail is untouched.
+- **Forget everything** deletes it from the database and stops the imports; Gmail, Slack, WhatsApp and Drive are untouched. The past comes back only when someone presses **Import the past again**. Disconnecting a channel keeps what was stored.
+- Uploaded files are read for their text with size limits on what is unpacked (`integrations/file_text.py`), so a small archive can't fill the memory.
 
 ### Copilot chats (D-057)
 - Kept in the platform database, private to the person who had them: anyone else, the organisation's owner included, gets "not found". The person can delete a chat.

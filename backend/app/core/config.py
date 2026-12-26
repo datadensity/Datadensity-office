@@ -117,10 +117,15 @@ class Settings(BaseSettings):
     public_api_url: str = "http://localhost:8000"
     gmail_enabled: bool = True  # uses the Google OAuth client above
     gmail_poll_minutes: int = Field(default=5, ge=1, le=60)
-    # Mail memory (D-056): every new email in the connected mailbox, from the day it
-    # was connected, kept searchable for the copilot. Search by meaning needs a Voyage
-    # AI key (https://dash.voyageai.com); without one, search is by words only.
+    # Company memory (D-056, D-058): email, Slack and WhatsApp messages and documents,
+    # kept searchable for the copilot. Search by meaning needs a Voyage AI key
+    # (https://dash.voyageai.com); without one, search is by words only.
     mail_memory_enabled: bool = True
+    # How many years of past mail and Slack messages are brought in; 0 = all of it.
+    memory_history_years: int = Field(default=3, ge=0, le=30)
+    # Importing the past pauses when the memory uses this much of the database (the
+    # free Supabase plan holds 500 MB in all). New items are always kept.
+    memory_max_mb: int = Field(default=350, ge=1)
     voyage_api_key: SecretStr | None = None
     voyage_model: str = "voyage-4-lite"
     slack_client_id: str = ""

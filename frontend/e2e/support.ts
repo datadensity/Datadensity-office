@@ -13,7 +13,7 @@ export class Control {
 
   reset = () => this.post("/reset", {});
   as = (email: string, name = "") => this.post("/identity", { email, name });
-  inbox = (mail: { sender: string; subject: string; text?: string; labels?: string[]; pdf_name?: string }) =>
+  inbox = (mail: { sender: string; subject: string; text?: string; labels?: string[]; pdf_name?: string; days_ago?: number }) =>
     this.post("/inbox", mail);
   reader = (extraction: Record<string, unknown>) => this.post("/reader", extraction);
   copilot = (next: { understanding?: Record<string, unknown>; answer?: string }) =>

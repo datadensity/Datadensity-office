@@ -16,14 +16,17 @@ from app.services.channels.approvals import queue_decision
 from app.services.channels.connections import ChannelDirectory
 from app.services.channels.gateway import ChannelFailure, ChannelGateway, channel_errors
 from app.services.channels.pipeline import enqueue_message
+from app.services.mail_memory.chats import queue_whatsapp
+from app.services.mail_memory.slack import queue_slack, said_by_someone
 
 logger = logging.getLogger(__name__)
 
 
 class Webhooks:
-    def __init__(self, gateway: ChannelGateway, queue: JobQueue) -> None:
+    def __init__(self, gateway: ChannelGateway, queue: JobQueue, *, memory: bool = False) -> None:
         self._gateway = gateway
         self._queue = queue
+        self._memory = memory  # also keep what is said for the company memory (D-058)
 
     # --- Slack ------------------------------------------------------------------------
 
@@ -36,7 +39,13 @@ class Webhooks:
                 return
             bot_user_id = str(ChannelDirectory.settings(conn).get("bot_user_id", ""))
             org_id = conn.organization_id
-        incoming = payloads.slack_message(team_id, body.get("event") or {}, bot_user_id)
+        event = body.get("event") or {}
+        # Everything said in the app's channels is kept; only what is said to the app
+        # goes on to the Inbox and gets an answer.
+        kinds = ("message", "app_mention")
+        if self._memory and event.get("type") in kinds and said_by_someone(event, bot_user_id):
+            await queue_slack(self._queue, org_id, team_id, event)
+        incoming = payloads.slack_message(team_id, event, bot_user_id)
         if incoming is not None:
             await enqueue_message(self._queue, org_id, incoming)
 
@@ -111,6 +120,8 @@ class Webhooks:
                 continue
             incoming = payloads.whatsapp_message(m, names)
             if incoming is not None:
+                if self._memory:
+                    await queue_whatsapp(self._queue, org_id, incoming)
                 await enqueue_message(self._queue, org_id, incoming)
 
     async def _statuses(self, d: ChannelDirectory, statuses: list[dict[str, Any]]) -> None:

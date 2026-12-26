@@ -52,7 +52,7 @@ class Topic(StrEnum):
     INVOICES = "invoices"  # find invoices by customer, number, status, period
     OVERVIEW = "overview"
     BANK_BALANCES = "bank_balances"  # how much is in each bank and cash account
-    MAIL = "mail"  # search the connected mailbox's emails and attachments (D-056)
+    MAIL = "mail"  # search the company memory: email, chats, documents (D-056, D-058)
     NONE = "none"
 
 
@@ -110,6 +110,7 @@ class Understanding(BaseModel):
         "", "invoice", "bill", "sales_invoice", "receipt", "payment", "credit_note", "any_document"
     ] = ""
     mail_from: Text = ""
+    mail_source: Literal["", "email", "slack", "whatsapp", "document"] = ""
     amount_min: Text = ""
     amount_max: Text = ""
 
@@ -198,9 +199,10 @@ UNDERSTANDING_SCHEMA: dict[str, Any] = {
             "to ask the person. Otherwise empty."
         ),
         "mail_search": _string(
-            "Topic mail only: what to look for in the emails and their attachments, in a "
-            "few words, followed by other words the email might use for it (synonyms, "
-            "the likely sender or product). Empty when only amounts or a kind are asked."
+            "Topic mail only: what to look for in the emails, chats and documents, in a "
+            "few words, followed by other words they might use for it (synonyms, the "
+            "Hindi or English word, the product). Empty when only amounts, a kind, a "
+            "person, a place or a period are asked."
         ),
         "mail_kind": {
             "type": "string",
@@ -219,9 +221,16 @@ UNDERSTANDING_SCHEMA: dict[str, Any] = {
             "vendor bills only; sales_invoice = invoices we sent. Empty when not asked.",
         },
         "mail_from": _string(
-            "Topic mail only: the sender or company the emails or documents are from or "
-            "about, as written. Empty if not said."
+            "Topic mail only: the person or company it is from, or the Slack channel or "
+            "WhatsApp chat it is in, as written (without #). Empty if not said."
         ),
+        "mail_source": {
+            "type": "string",
+            "enum": ["", "email", "slack", "whatsapp", "document"],
+            "description": "Topic mail only: where to look, only when the person says so "
+            "('on Slack', 'in WhatsApp', 'in my mail'). document = files uploaded or sent "
+            "in chats. Empty = everywhere.",
+        },
         "amount_min": _string(f"Topic mail only: smallest amount asked for. {_AMOUNT}"),
         "amount_max": _string(f"Topic mail only: largest amount asked for. {_AMOUNT}"),
     },

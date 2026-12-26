@@ -536,3 +536,21 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Alternatives:** Keeping chats in the browser only (lost on another device, and a reply that arrives after leaving the page is lost). AI-written titles (a billed call per chat for little gain).
 - **Consequences:** The database grows with use: a few KB per turn. A failed reply is kept too (with its reason) and left out of what the model sees.
 
+### D-058 · Company memory: email, Slack, WhatsApp and documents, years back — 2026-12-26
+- **Context:** The owner wants everything the organisation says and files, on email, Slack and WhatsApp, kept in one place and found at once by asking, including records two years old. The mail memory (D-056) held new email only.
+- **Decision:**
+  - **One memory, four sources** (`mail_messages.source`): `email` (received **and sent**), `slack`, `whatsapp`, `document` (uploaded, or sent through a chat). The tables keep their `mail_*` names; `gmail_id` is now the item's key whatever the source. Migration 0015 only adds columns and a table.
+  - **The past comes in too, into the memory only.** Past email never reaches the Inbox, Documents or the AI reader; D-056's rule stands. Imports go newest first in small jobs that remember where they are (`memory_imports`), so a restart loses nothing. `MemoryPoller` starts them, restarts lost ones, and looks at Slack again daily for missed messages. `MEMORY_HISTORY_YEARS` (3; 0 = everything) sets how far back.
+  - **No AI bill for the past.** Kind, amount and number of past and sent invoices are read by rules (`mail_memory/estimate.py`), marked `estimated`, and the copilot says they are. What the document reader read always replaces them.
+  - **Slack:** the app joins every public channel (Slack shows that it joined) and reads a private one only when someone invites it. It asks for five more permissions, so a workspace connected earlier must be reconnected; until then the panel says so.
+  - **WhatsApp:** messages to the business number are kept as they come. Meta gives an app nothing else, so older chats, groups and personal numbers come in through WhatsApp's own **Export chat** file, one item per day of the chat. A newer export of the same chat adds only what is new.
+  - **Answers from the memory are private.** Owners and admins only, and in Slack only in a direct message with the app: a reply in a channel would show the company's mail to everyone in it.
+  - **Links that let someone in are not kept.** Onboarding and PIN-reset addresses in the app's own sent mail are stored as "[link]".
+  - **Fast over years of records:** each search word is looked up in the index by itself and rare words count more. Ranking with Postgres's `ts_rank` read every matching text again: 2 to 3 seconds for common words over 30,000 pieces, now under 0.2.
+  - **Room:** past imports pause at `MEMORY_MAX_MB` (350, leaving room on Supabase's free 500 MB); new items are always kept. The size is the smaller of the tables' size and an estimate from the number of pieces, because Postgres doesn't shrink a table after **Forget everything**.
+- **Alternatives:**
+  - An unofficial WhatsApp Web client to read every chat: against WhatsApp's terms and gets numbers banned.
+  - Reading employees' Slack direct messages: needs Slack's Enterprise plan and is a privacy decision for the company, not a feature.
+  - Reading the past with Claude: billed per email, mostly for mail that isn't finance.
+  - Asking Gmail and Slack at question time instead of storing: no amounts, no text of attachments, nothing by meaning.
+- **Consequences:** The database fills with history: see the sizes in [operations.md](operations.md). Staff should be told that public channels and the company mailbox are kept and searchable ([security.md](security.md)). Scanned PDFs and photos from the past have no text to search; only new ones go through the reader.

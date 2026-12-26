@@ -125,6 +125,15 @@ def fuse[K](rankings: Sequence[Sequence[K]], k: int = 60) -> list[K]:
     return sorted(score, key=lambda key: score[key], reverse=True)
 
 
+HEAD = re.compile(r"\A(?:(?:From|To|Date|Subject|Attachments): [^\n]*\n+)+")
+
+
+def without_head(text: str) -> str:
+    """An email's first piece without the lines above its text (who, when, subject):
+    they are searched, and shown in columns of their own."""
+    return HEAD.sub("", text).strip() or text
+
+
 def snippet(text: str, words: Sequence[str], width: int = 280) -> str:
     """The part of a piece around the first search word, for the answer and table."""
     text = " ".join(text.split())

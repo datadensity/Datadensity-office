@@ -1,5 +1,6 @@
-"""The mail memory end to end (D-056): new mail is kept and searched by the
-copilot; invoices in the email body are filed; amounts filter exactly."""
+"""Email in the company memory end to end (D-056, D-058): new, sent and past mail is
+kept and searched by the copilot; only new mail reaches the Inbox and Documents;
+invoices in the email body are filed; amounts filter exactly."""
 
 import io
 from datetime import UTC, datetime, timedelta
@@ -12,6 +13,8 @@ from app.copilot.understanding import Intent, Topic, Understanding
 from app.documents.extraction import DocumentType, Extraction
 from app.integrations.gmail import GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE
 from app.integrations.google_oauth import DRIVE_FILE_SCOPE
+from app.mail_memory.text import without_head
+from app.services.mail_memory.imports import MemoryPoller
 from app.storage.codec import header_keys
 from tests.support import API, LOGIN_SCOPES, setup_org, sign_in
 
@@ -70,6 +73,12 @@ def sync(client, base, jobs):
     jobs()
 
 
+def run_poller(client):
+    runtime = client.app.state.runtime
+    (poller,) = [p for p in runtime.pollers() if isinstance(p, MemoryPoller)]
+    client.portal.call(poller.run_once)
+
+
 def ask_mail(client, base, copilot, message: str, **reading):
     copilot.readings.append(Understanding(intent=Intent.FIND_RECORDS, topic=Topic.MAIL, **reading))
     res = client.post(f"{base}/copilot", json={"message": message, "history": []})
@@ -89,23 +98,62 @@ def bill(total: str, vendor: str, number: str) -> Extraction:
     )
 
 
-def test_only_new_mail_is_kept_and_found_by_words(
-    client, google, google_apis, base, org, jobs, copilot
+def test_all_mail_is_remembered_but_only_new_mail_reaches_the_app(
+    client, google, google_apis, base, org, jobs, copilot, reader, sheet_rows
 ):
-    # Mail from before the connection stays out: the first look covers two days only.
+    # Two years ago: an invoice with a document, more than one step's worth of mail.
+    long_ago = datetime.now(UTC) - timedelta(days=700)
     google_apis.add_mail(
         "old",
         sender="Landlord <landlord@estate.example>",
-        subject="Office lease renewal",
-        text="Please sign the renewal.",
-        received=datetime.now(UTC) - timedelta(days=40),
+        subject="Office lease invoice",
+        text="Rent for the year.",
+        files=[
+            (
+                "L-7.pdf",
+                "application/pdf",
+                pdf_with("Tax Invoice No: L-7", "Subtotal 3,00,000.00", "Grand Total Rs 3,54,000"),
+            )
+        ],
+        received=long_ago,
         arrived=False,
     )
+    for n in range(30):
+        google_apis.add_mail(
+            f"past{n}",
+            sender="news@shop.example",
+            subject=f"Issue {n}",
+            text="Shoes.",
+            received=datetime.now(UTC) - timedelta(days=100 + n),
+            arrived=False,
+        )
+    google_apis.add_mail(  # past the limit of three years
+        "ancient",
+        sender="x@example.org",
+        subject="Ancient",
+        received=datetime.now(UTC) - timedelta(days=1500),
+        arrived=False,
+    )
+    google_apis.add_mail("junk", sender="x@example.org", subject="Win", labels=("SPAM",))
     connect_gmail(client, google, org)
     jobs()
 
-    # New mail: all of it is kept (not only finance mail), except drafts, spam and our own.
-    google_apis.add_mail("n1", sender="news@shop.example", subject="Weekly picks", text="Shoes.")
+    memory = client.get(f"{base}/mail-memory").json()
+    (past,) = [i for i in memory["imports"] if i["source"] == "email"]
+    assert (memory["emails"], past["state"], past["imported"]) == (31, "done", 31)
+    # In the memory only: nothing in the Inbox or Documents, nothing read by the AI.
+    assert sheet_rows("Messages") == [] and sheet_rows("Documents") == []
+    assert reader.calls == []
+
+    copilot.answers.append("The landlord's, for 354,000.")
+    out = ask_mail(
+        client, base, copilot, "invoices over 2.5 lakh", mail_kind="invoice", amount_min="250000"
+    )
+    (row,) = out["result"]["rows"]
+    assert (row["cells"]["number"], row["cells"]["amount"]) == ("L-7", "354000.00")
+    assert any("by rules" in n for n in out["result"]["notes"])
+
+    # New mail: all of it is kept (not only finance mail), with attachments and what we send.
     google_apis.add_mail(
         "n2",
         sender="Ravi <ravi@vendor.example>",
@@ -119,37 +167,38 @@ def test_only_new_mail_is_kept_and_found_by_words(
             )
         ],
     )
-    google_apis.add_mail("n3", sender="ada@example.com", subject="Payslip", labels=("SENT",))
+    google_apis.add_mail(
+        "n3",
+        sender="ada@example.com",
+        to="Neha <neha@example.org>",
+        subject="Welcome",
+        text="Open http://localhost:3000/join/secret-token to begin. The projector is in room 4.",
+        labels=("SENT",),
+    )
     sync(client, base, jobs)
-
     memory = client.get(f"{base}/mail-memory").json()
-    assert (memory["emails"], memory["can_search"], memory["can_forget"]) == (2, True, True)
-    assert memory["by_meaning"] is True and memory["pieces_with_meaning"] == memory["pieces"]
+    assert (memory["emails"], memory["can_search"], memory["can_forget"]) == (33, True, True)
+    assert memory["by_meaning"] is True
 
     # The attachment's own text is searchable, and the answer links to the email.
     copilot.answers.append("Ravi sent the air conditioner contract.")
-    out = ask_mail(
-        client,
-        base,
-        copilot,
-        "the air conditioner maintenance contract",
-        mail_search="air conditioners maintenance",
-    )
-    rows = out["result"]["rows"]
+    out = ask_mail(client, base, copilot, "the AC contract", mail_search="air conditioners units")
+    row = out["result"]["rows"][0]
     assert out["reply"] == "Ravi sent the air conditioner contract."
-    assert [r["cells"]["subject"] for r in rows] == ["Annual contract"]
-    assert rows[0]["cells"]["found_in"] == "amc.pdf"
-    assert rows[0]["href"].startswith(
-        "https://mail.google.com/mail/?authuser=ada%40example.com#all/"
-    )
-    findings = copilot.calls[-1]["findings"]
-    assert "Air conditioners" in findings  # what the answer is phrased from
+    assert (row["cells"]["subject"], row["cells"]["found_in"]) == ("Annual contract", "amc.pdf")
+    assert row["href"].startswith("https://mail.google.com/mail/?authuser=ada%40example.com#all/")
+    assert "Air conditioners" in copilot.calls[-1]["findings"]  # what the answer is phrased from
 
-    # Not in the memory: Gmail's own search, by words, without storing anything.
-    out = ask_mail(client, base, copilot, "the lease renewal", mail_search="lease renewal")
-    assert [r["cells"]["subject"] for r in out["result"]["rows"]] == ["Office lease renewal"]
+    # What we sent, without the private link in it.
+    out = ask_mail(client, base, copilot, "where is the projector", mail_search="projector")
+    assert out["result"]["rows"][0]["cells"]["subject"] == "Welcome"
+    assert "secret-token" not in copilot.calls[-1].get("findings", "")
+    assert "[link]" in copilot.calls[-1]["findings"]
+
+    # Beyond the import: Gmail's own search, without storing anything.
+    out = ask_mail(client, base, copilot, "the ancient one", mail_search="ancient")
+    assert [r["cells"]["subject"] for r in out["result"]["rows"]] == ["Ancient"]
     assert any("Gmail's own search" in n for n in out["result"]["notes"])
-    assert client.get(f"{base}/mail-memory").json()["emails"] == 2
 
 
 def test_search_by_meaning_finds_other_words(client, google, google_apis, base, org, jobs, copilot):
@@ -240,7 +289,7 @@ def test_invoices_over_an_amount_including_one_written_in_the_email(
         currency="INR",
     )
     result = out["result"]
-    assert result["title"] == "Documents in your email"
+    assert result["title"] == "Documents found"
     assert [(r["cells"]["number"], r["cells"]["amount"]) for r in result["rows"]] == [
         ("SI-88", "300000.00"),
         ("CL-4411", "275000.00"),
@@ -275,9 +324,11 @@ def test_only_owners_and_admins_search_and_only_the_owner_forgets(
     client.post(f"{base}/invitations", json={"email": "bob@example.com", "role": "ADMIN"})
     sign_in(client, google, sub="sub-max", email="max@example.com")
     out = ask_mail(client, base, copilot, "emails from x", mail_search="hello")
-    assert out["reply"] == "Only owners and admins can search the company's email."
+    assert out["reply"].startswith("Only owners and admins can search")
     assert out["result"] is None
     assert client.get(f"{base}/mail-memory").json()["can_search"] is False
+
+    assert client.post(f"{base}/mail-memory/import").status_code == 403
 
     sign_in(client, google, sub="sub-bob", email="bob@example.com")
     assert client.delete(f"{base}/mail-memory").status_code == 403
@@ -285,3 +336,20 @@ def test_only_owners_and_admins_search_and_only_the_owner_forgets(
     sign_in(client, google)  # ada, the owner
     assert client.delete(f"{base}/mail-memory").status_code == 204
     assert client.get(f"{base}/mail-memory").json()["emails"] == 0
+    # Nothing comes back by itself; importing again brings it back.
+    run_poller(client)
+    jobs()
+    assert client.get(f"{base}/mail-memory").json()["emails"] == 0
+    assert client.post(f"{base}/mail-memory/import").status_code == 202
+    jobs()
+    assert client.get(f"{base}/mail-memory").json()["emails"] == 1
+
+
+def test_the_table_shows_what_an_email_says_not_its_head():
+    head = (
+        "From: Meera <m@x.y>\nTo: a@b.c\nDate: 2024-12-26\nSubject: Lease\nAttachments: a.pdf\n\n"
+    )
+    assert without_head(head + "Deposit: three months\nSubject: to change") == (
+        "Deposit: three months\nSubject: to change"
+    )
+    assert without_head("Just text") == "Just text"

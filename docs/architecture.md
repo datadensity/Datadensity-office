@@ -60,7 +60,7 @@ Create folders when the first file needs them, not before. Background work lives
 
 | | Platform data | Business records |
 |---|---|---|
-| What | users, sessions, Google credentials, organisations (with approval policy), memberships, invitations, jobs, channel connections (encrypted tokens), member identities on channels, approval notices sent, the mail memory (D-056), copilot chats (D-057) | customers, vendors, invoices, expenses, documents, messages, approvals, audit log |
+| What | users, sessions, Google credentials, organisations (with approval policy), memberships, invitations, jobs, channel connections (encrypted tokens), member identities on channels, approval notices sent, the company memory (D-056, D-058), copilot chats (D-057) | customers, vendors, invoices, expenses, documents, messages, approvals, audit log |
 | Where | SQL database (`backend/app/db/`), SQLite locally, Postgres in production | the organisation's own Google Spreadsheet |
 | Access | services use SQLAlchemy `AsyncSession` directly | services use `Repository[T]` (`storage/`) |
 | Schema changes | Alembic migration in `backend/migrations/versions/` | `storage/schema.py` (additive only, except retired empty tabs; bump `SCHEMA_VERSION`) |
@@ -423,23 +423,31 @@ frontend/src/app/(app)/payroll/        runs, run detail (payslip editor, approve
 - Flow: Start <month> → a payslip per employee on the rolls (`why_not_in` explains who is left out) → edit unpaid days, additions, TDS decision → Approve (two expenses) → Mark salaries paid (bank payment; `payslip_email` jobs queued before the run is saved) → Record challan (pays the TDS expense).
 - "So far" for a month = approved runs earlier in the tax year + the employee's opening figures.
 
-## Mail memory (D-056)
+## Company memory (D-056, D-058)
 
 ```
-gmail_sync ─► index_mail job per new email (services/mail_memory/indexer.py)
-                 ─► email text + PDF text (integrations/pdf_text.py) ─► mail_messages, mail_chunks
-                 ─► vectors (integrations/voyage.py), when VOYAGE_API_KEY is set
-gmail_sync ─► an invoice in the email body ─► "Email - <subject>.pdf" (channels/email_pdf.py)
-process_document ─► on_read ─► MailFacts ─► mail_facts (kind, party, number, amount)
+as it comes  gmail_sync (received and sent) ─► index_mail ──┐
+             Slack event, WhatsApp message ─► remember_chat ─┤
+             process_document ─► on_read (DocumentMemory) ───┤
+the past     memory_import, one small step per job ──────────┤  email, Slack, records in the Sheet
+             POST /mail-memory/whatsapp (Export chat file) ──┤
+                                                             ▼
+             mail_messages (one item) · mail_chunks (its text in pieces) · mail_facts (kind, party, amount)
+             ─► embed_memory: vectors (integrations/voyage.py), when VOYAGE_API_KEY is set
+
 copilot, topic mail ─► copilot/mail.py ─► services/mail_memory/search.py
-                 amounts / kind ─► mail_facts filter
-                 otherwise      ─► words (full-text) + meaning (pgvector) ─► rank fusion
-                 nothing found  ─► Gmail search by words (not stored)
+             amounts / kind ─► mail_facts filter
+             otherwise      ─► words (full-text) + meaning (pgvector) ─► rank fusion
+             no words       ─► the newest items of that person, place or period
+             nothing found  ─► Gmail search by words (not stored)
 ```
 
-- Pure parts: `app/mail_memory/` (pieces, search words, similarity, fusion, the query and result types).
-- Storage: `services/mail_memory/store.py` picks Postgres full-text and pgvector when present, LIKE and JSON vectors otherwise. The Postgres-only column and indexes are listed in `db/models.MAIL_PG_EXTRAS`.
-- API: `GET /organizations/{id}/mail-memory` (counts), `DELETE` (owner: forget). Search goes through the copilot.
+- Pure parts, `app/mail_memory/`: pieces, search words, fusion, the query and result types, `estimate.py` (amounts by rules), `whatsapp_export.py` (the exported file).
+- `services/mail_memory/`: `store.py` (tables; Postgres full-text and pgvector when present, LIKE and JSON vectors otherwise), `indexer.py` (email), `history.py` (past email), `slack.py`, `chats.py` (WhatsApp), `records.py` (documents and what the Sheet had before), `imports.py` (import state, steps, `MemoryPoller`), `search.py`.
+- An item's key (`mail_messages.gmail_id`) is the Gmail id, `slack:<team>:<channel>:<ts>`, `whatsapp:<id>` or `doc:<document id>`, so storing twice does nothing.
+- An import step enqueues the next one under its own dedupe key (`step`); the poller restarts an import whose job is gone.
+- The Postgres-only column and indexes are listed in `db/models.MAIL_PG_EXTRAS`. With pgvector 0.8, filtered searches keep scanning until enough pieces match.
+- API: `GET /organizations/{id}/mail-memory` (counts, imports), `POST …/import` and `POST …/whatsapp` (owners and admins), `DELETE` (owner: forget, and stop imports). Search goes through the copilot, which refuses it in a Slack channel (`private=False`).
 
 ## Errors
 
