@@ -32,6 +32,7 @@ npm run e2e:report                # the HTML report, with traces of any failure
 - **No billed AI calls.** The document reader and the copilot are replaced by `FakeReader` and `FakeCopilot`, which return what each test queues (`tests/support.py`).
 - **Pure rules are tested directly.** Money, tax and matching, approvals, copilot parsing, channel intake, accounting mapping and consistency rules are pure functions with their own tests.
 - **Background jobs run on demand.** The `jobs` fixture runs every due job in the app's own event loop, so a test can assert on the state before and after.
+- **Vectors without Voyage.** `FakeEmbedder` (`tests/support.py`) gives a few words the same meaning ("rent" and "lease"), enough to show search by meaning finding other words. `@pytest.mark.words_only` runs a test without it.
 - **Two databases.** By default each test gets a fresh SQLite file. With `TEST_DATABASE_URL` set, each test starts from an empty Postgres schema, which exercises the advisory write lock and Postgres SQL. This run found a migration that only worked on SQLite.
 - **Concurrency is real.** `tests/test_concurrency.py` sends requests at the same moment through an async client on the app's event loop. They interleave at every await (database, fake Google, locks).
 
@@ -47,6 +48,7 @@ npm run e2e:report                # the HTML report, with traces of any failure
 | `04-email-intake` | Gmail connected → a bill in the inbox becomes a document → draft expense; self-sent mail is read, mail sent only to others is not |
 | `05-payroll-claims` | Portal claim → approved → paid, with emails; payroll month started → approved → paid, payslip emailed and in the portal |
 | `06-team` | Admin and member invited; the admin sees the owner's data; replacing the owner's mailbox asks first, naming both; a member sees no HR pages and can't connect channels |
+| `07-mail-memory` | Two emailed invoices and one written in an email → read → Integrations shows the mail memory → the Copilot lists the invoices over ₹2,50,000 with links to Gmail |
 
 CI runs the suite on every push (job **Browser end-to-end**) and keeps the report when it fails.
 
@@ -64,6 +66,7 @@ CI runs the suite on every push (job **Browser end-to-end**) and keeps the repor
 | Approval workflows | `test_approvals_api.py`, `test_approvals_service.py`, `test_approval_rules.py` |
 | Copilot | `test_copilot_api.py`, `test_copilot_rules.py` |
 | Message processing (Gmail, Slack, WhatsApp) | `test_channels_api.py`, `test_channel_rules.py` |
+| Mail memory: only new mail kept, PDF text searchable, search by words and by meaning (fake embedder), Gmail search for older mail, invoices over an amount, an invoice in the email body filed as a PDF, managers only, owner forgets | `test_mail_memory.py` |
 | Accounting synchronisation | `test_accounting.py` |
 | Overview | `test_overview_api.py` |
 | Bank and cash accounts, payments into accounts, transfers, voids, sheet upgrade | `test_banking.py` |
@@ -207,6 +210,8 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 
 **6. Channels**
 - [ ] Gmail: Integrations → Channels → Connect Gmail. Email yourself a PDF invoice → after **Check now** it is in Documents and the Inbox. Both ways count: from another address, or from the mailbox to itself (Gmail marks it Sent and Inbox). Mail sent only to others is never read.
+- [ ] Invoice in the email body: email yourself "Your order #1" with the text "Tax invoice 1, order total Rs. 2,75,000" and no attachment → **Check now** → Documents shows "Email - Your order 1.pdf".
+- [ ] Mail memory: Integrations → Mail memory counts the new emails. Copilot: "invoices over 2.5 lakh from my email" lists the emailed invoices above that amount, each linking to Gmail. "the email about <something you remember>" finds it by meaning when `VOYAGE_API_KEY` is set (Search: "By meaning and words").
 - [ ] Production only, Slack: Add to Slack. DM the app a bill and "what is overdue?" → filed and answered. An approval request arrives as a DM with buttons; pressing Approve applies it.
 - [ ] Production only, WhatsApp: connect the number, link your own number in Settings → Your channels. Send a receipt photo and a question → filed and answered.
 

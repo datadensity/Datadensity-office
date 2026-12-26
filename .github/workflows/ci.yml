@@ -28,12 +28,17 @@ jobs:
       - run: uv run pytest -q
 
   backend-postgres:
-    name: Backend (Postgres)
+    # Plain Postgres and Postgres with pgvector: the mail memory works on both (D-056).
+    name: Backend (${{ matrix.image }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["postgres:17-alpine", "pgvector/pgvector:pg17"]
     defaults: { run: { working-directory: backend } }
     services:
       postgres:
-        image: postgres:17-alpine
+        image: ${{ matrix.image }}
         env: { POSTGRES_USER: test, POSTGRES_PASSWORD: test, POSTGRES_DB: ledgerpilot_test }
         ports: ["5432:5432"]
         options: >-

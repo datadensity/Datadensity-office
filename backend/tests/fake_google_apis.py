@@ -15,7 +15,9 @@ import copy as copymod
 import itertools
 import json
 import re
+import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 from urllib.parse import parse_qs, unquote
 
@@ -186,8 +188,12 @@ class FakeGoogleApis:
         text: str = "",
         files: list[tuple[str, str, bytes]] | None = None,
         labels: tuple[str, ...] = ("INBOX",),
+        received: datetime | None = None,
+        arrived: bool = True,
     ) -> None:
-        """A message arrives in the fake mailbox."""
+        """A message arrives in the fake mailbox (now, unless `received` says when).
+        With arrived=False it was already there: in the mailbox and its search, but
+        not in the history of new mail."""
         parts: list[dict[str, Any]] = [
             {"mimeType": "text/plain", "body": {"data": _b64(text.encode())}}
         ]
@@ -205,7 +211,8 @@ class FakeGoogleApis:
             "id": message_id,
             "threadId": f"thread-{message_id}",
             "labelIds": list(labels),
-            "internalDate": "1766300000000",
+            "internalDate": str(int((received.timestamp() if received else time.time()) * 1000)),
+            "snippet": text[:100],
             "payload": {
                 "mimeType": "multipart/mixed",
                 "headers": [
@@ -215,10 +222,47 @@ class FakeGoogleApis:
                 "parts": parts,
             },
         }
-        self.gmail_history_id += 1
-        self.gmail_added.append(message_id)
+        if arrived:
+            self.gmail_history_id += 1
+            self.gmail_added.append(message_id)
 
-    def _gmail(self, method: str, path: str, body: Any = None) -> httpx.Response:
+    def _search(self, q: str, limit: int) -> list[str]:
+        """Enough of Gmail's search: "in:inbox newer_than:Nd", or words joined by OR
+        (a `from:` filter compares the sender)."""
+        if m := re.fullmatch(r"in:inbox newer_than:(\d+)d", q):
+            since = (time.time() - int(m.group(1)) * 86400) * 1000
+            return [
+                i
+                for i, msg in self.gmail.items()
+                if "INBOX" in msg["labelIds"] and int(msg["internalDate"]) >= since
+            ][:limit]
+        sender = re.search(r"from:(\S+)", q)
+        words = [
+            w.strip("()").lower()
+            for w in re.sub(r"\b(from|after|before):\S+", "", q).split()
+            if w != "OR"
+        ]
+        found = []
+        for i, msg in self.gmail.items():
+            heads = {h["name"].lower(): h["value"] for h in msg["payload"]["headers"]}
+            text = " ".join(
+                [heads.get("subject", ""), msg["snippet"]]
+                + [
+                    base64.urlsafe_b64decode(p["body"]["data"] + "==").decode()
+                    for p in msg["payload"]["parts"]
+                    if p["mimeType"] == "text/plain"
+                ]
+            ).lower()
+            if sender and sender.group(1).lower() not in heads.get("from", "").lower():
+                continue
+            if any(w in text for w in words if w):
+                found.append(i)
+        return found[:limit]
+
+    def _gmail(
+        self, method: str, path: str, body: Any = None, query: dict[str, list[str]] | None = None
+    ) -> httpx.Response:
+        query = query or {}
         rest = path.removeprefix("/gmail/v1/users/me/")
         if rest == "messages/send" and method == "POST":
             raw = body["raw"]
@@ -230,8 +274,13 @@ class FakeGoogleApis:
                 json={"emailAddress": self.gmail_address, "historyId": str(self.gmail_history_id)},
             )
         if rest == "messages":
-            self.gmail_added = []
-            return httpx.Response(200, json={"messages": [{"id": i} for i in self.gmail]})
+            q = query.get("q", [""])[0]
+            limit = int(query.get("maxResults", ["100"])[0])
+            if q.startswith("in:inbox newer_than"):  # the first sync starts the history
+                self.gmail_added = []
+            return httpx.Response(
+                200, json={"messages": [{"id": i} for i in self._search(q, limit)]}
+            )
         if rest == "history":
             added, self.gmail_added = self.gmail_added, []
             return httpx.Response(
@@ -257,7 +306,7 @@ class FakeGoogleApis:
         self, method: str, path: str, query: dict[str, list[str]], body: Any
     ) -> httpx.Response:
         if path.startswith("/gmail/v1/"):
-            return self._gmail(method, path, body)
+            return self._gmail(method, path, body, query)
         if path == "/drive/v3/files" and method == "POST":
             return self._drive_create(body)
         if path == "/upload/drive/v3/files" and method == "POST":

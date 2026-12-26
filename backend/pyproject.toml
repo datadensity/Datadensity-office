@@ -23,6 +23,7 @@ dependencies = [
     "redis>=5",
     "reportlab>=5.1.3",
     "pillow>=12",
+    "pypdf>=6",
 ]
 
 [dependency-groups]
@@ -38,6 +39,7 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["words_only: run without search by meaning (no Voyage key)"]
 pythonpath = ["."]
 
 [tool.ruff]

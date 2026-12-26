@@ -48,6 +48,19 @@ class GmailMessage:
     attachments: list[GmailAttachment] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class GmailHeaders:
+    """A search match: who, what and when, without the body (live search, D-056)."""
+
+    id: str
+    thread_id: str
+    from_address: str
+    from_name: str
+    subject: str
+    received_at: datetime
+    snippet: str
+
+
 class GmailClient:
     def __init__(self, api: GoogleApi) -> None:
         self._api = api
@@ -72,6 +85,34 @@ class GmailClient:
             "GET", f"{BASE}/messages", params={"q": query, "maxResults": str(limit)}
         )
         return [m["id"] for m in body.get("messages", [])]
+
+    async def search(self, query: str, *, limit: int) -> list[str]:
+        """Message ids matching a Gmail search (the whole mailbox, as in Gmail)."""
+        return await self.recent(query, limit=limit)
+
+    async def headers(self, message_id: str) -> GmailHeaders:
+        body = await self._api.request(
+            "GET",
+            f"{BASE}/messages/{message_id}",
+            params=[
+                ("format", "metadata"),
+                ("metadataHeaders", "From"),
+                ("metadataHeaders", "Subject"),
+            ],
+        )
+        headers = {
+            h["name"].lower(): h["value"] for h in body.get("payload", {}).get("headers", [])
+        }
+        name, address = parseaddr(headers.get("from", ""))
+        return GmailHeaders(
+            id=body["id"],
+            thread_id=body.get("threadId", ""),
+            from_address=address.lower(),
+            from_name=name,
+            subject=headers.get("subject", ""),
+            received_at=datetime.fromtimestamp(int(body.get("internalDate", "0")) / 1000, UTC),
+            snippet=html.unescape(body.get("snippet", "")),
+        )
 
     async def added_since(self, history_id: str, *, limit: int) -> tuple[list[str], str]:
         """Ids of messages added to the inbox since `history_id`, and the new id."""

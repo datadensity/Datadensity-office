@@ -23,7 +23,16 @@ from tests.fake_google_apis import FakeGoogleApis
 from tests.fake_xero import CLIENT_ID as XERO_CLIENT_ID
 from tests.fake_xero import CLIENT_SECRET as XERO_CLIENT_SECRET
 from tests.fake_xero import FakeXero
-from tests.support import API, FRONTEND, FakeCopilot, FakeGoogle, FakeReader, migrate, setup_org
+from tests.support import (
+    API,
+    FRONTEND,
+    FakeCopilot,
+    FakeEmbedder,
+    FakeGoogle,
+    FakeReader,
+    migrate,
+    setup_org,
+)
 
 SLACK_SIGNING_SECRET = "slack-signing-secret"
 WHATSAPP_APP_SECRET = "meta-app-secret"
@@ -108,8 +117,15 @@ def copilot() -> FakeCopilot:
 
 
 @pytest.fixture
+def embedder(request) -> FakeEmbedder | None:
+    """Search by meaning, as with a Voyage key; @pytest.mark.words_only: without one."""
+    return None if request.node.get_closest_marker("words_only") else FakeEmbedder()
+
+
+@pytest.fixture
 def app(
     settings: Settings,
+    embedder: FakeEmbedder | None,
     google: FakeGoogle,
     google_apis: FakeGoogleApis,
     reader: FakeReader,
@@ -127,6 +143,7 @@ def app(
         copilot_model=copilot,
         channels_http=channel_apis.client(),
         accounting_http=xero.client(),
+        embedder=embedder,
     )
 
 

@@ -5,6 +5,7 @@ A fixed workflow, not an agent loop:
     message ─► model.understand ─► Understanding (JSON, validated)
         command  ─► copilot/drafts.py  ─► Draft     (nothing written)
         question ─► copilot/queries.py ─► QueryResult ─► model.answer ─► reply
+        about email ─► mail memory search (D-056) ─► QueryResult ─► model.answer ─► reply
 
 The model never touches records. A draft is written only when a person
 confirms it, through the normal finance API, with its validation, permissions,
@@ -25,6 +26,7 @@ from app.copilot.drafts import (
     invoice_update_draft,
     payment_draft,
 )
+from app.copilot.mail import mail_query, mail_result
 from app.copilot.queries import Books, QueryResult, findings, run_query
 from app.copilot.understanding import (
     CopilotModel,
@@ -35,6 +37,7 @@ from app.copilot.understanding import (
     Understanding,
 )
 from app.core.errors import ExternalServiceError
+from app.mail_memory.query import MailSearcher
 from app.models.banking import BankAccount
 from app.services.finance.banking import readable_transactions
 from app.services.finance.context import FinanceContext
@@ -44,9 +47,12 @@ logger = logging.getLogger(__name__)
 
 HELP = (
     "I can draft invoices, expenses, customers and vendors, record a payment a customer "
-    "made, change a draft invoice's due date or notes, find records, and answer questions "
-    "about what is owed, overdue, spent, invoiced or in the bank. What would you like to do?"
+    "made, change a draft invoice's due date or notes, find records, answer questions "
+    "about what is owed, overdue, spent, invoiced or in the bank, and search your email. "
+    "What would you like to do?"
 )
+MAIL_MANAGERS_ONLY = "Only owners and admins can search the company's email."
+MAIL_OFF = "Mail search is turned off on this server (MAIL_MEMORY_ENABLED=false)."
 
 
 class CopilotUnavailableError(ExternalServiceError):
@@ -63,10 +69,20 @@ class CopilotReply:
 
 
 class CopilotService:
-    def __init__(self, ctx: FinanceContext, model: CopilotModel, *, organization_name: str) -> None:
+    def __init__(
+        self,
+        ctx: FinanceContext,
+        model: CopilotModel,
+        *,
+        organization_name: str,
+        mail: MailSearcher | None = None,
+        mail_allowed: bool = False,
+    ) -> None:
         self._ctx = ctx
         self._model = model
         self._organization_name = organization_name
+        self._mail = mail
+        self._mail_allowed = mail_allowed  # owners and admins: the mailbox is the company's
 
     def _context(self) -> str:
         today = self._ctx.today()
@@ -155,6 +171,8 @@ class CopilotService:
     async def _query(self, message: str, u: Understanding, context: str) -> CopilotReply:
         if u.topic == Topic.NONE:
             return CopilotReply(u.intent, u.missing or HELP)
+        if u.topic == Topic.MAIL:
+            return await self._mail_query(message, u, context)
         org = self._ctx.organization_id
         books = Books(
             customers=await self._ctx.customers.list(org),
@@ -172,6 +190,20 @@ class CopilotService:
         # result or a plain lookup gets the summary.
         if u.intent == Intent.QUESTION and result.count:
             # If phrasing fails, the figures and table are still right: keep the summary.
+            with contextlib.suppress(CopilotUnavailable):
+                reply = await self._model.answer(message, findings(result), context=context)
+        return CopilotReply(u.intent, reply, result=result)
+
+    async def _mail_query(self, message: str, u: Understanding, context: str) -> CopilotReply:
+        if self._mail is None:
+            return CopilotReply(u.intent, MAIL_OFF)
+        if not self._mail_allowed:
+            return CopilotReply(u.intent, MAIL_MANAGERS_ONLY)
+        q, notes = mail_query(u, self._ctx.base_currency)
+        found = await self._mail.search(self._ctx.organization_id, q)
+        result = mail_result(found, q, notes)
+        reply = _plain_summary(result) if result.count else " ".join(result.notes)
+        if result.count:
             with contextlib.suppress(CopilotUnavailable):
                 reply = await self._model.answer(message, findings(result), context=context)
         return CopilotReply(u.intent, reply, result=result)

@@ -28,11 +28,13 @@ from app.integrations.claude_reader import ClaudeDocumentReader
 from app.integrations.google_api import GoogleAccessTokens, RetryPolicy
 from app.integrations.google_oauth import GoogleOAuthClient
 from app.integrations.slack import SlackClient
+from app.integrations.voyage import VoyageEmbedder
 from app.integrations.whatsapp import WhatsAppClient
 from app.integrations.xero import XeroAdapter
 from app.jobs.queue import ClaimedJob, JobQueue
 from app.jobs.worker import Handler as JobHandler
 from app.jobs.worker import JobError, JobWorker
+from app.mail_memory.text import Embedder
 from app.services.accounting.events import ACCOUNTING_SYNC
 from app.services.accounting.jobs import AccountingPoller, AccountingSyncJob
 from app.services.approvals.execution import EXECUTE_APPROVAL, ApprovalExecutor
@@ -54,6 +56,8 @@ from app.services.hr.payslip_notice import PayslipEmailJob
 from app.services.hr.reimbursements import REIMBURSEMENT_NOTICE
 from app.services.hr.relieving import EmployeeRelievingJob
 from app.services.hr.welcome import EmployeeWelcomeJob
+from app.services.mail_memory.indexer import INDEX_MAIL, MailFacts, MailIndexer
+from app.services.mail_memory.search import MailSearch
 from app.services.maintenance.backups import BackupService
 from app.services.maintenance.drive_events import ARRANGE_DRIVE, queue_arrange
 from app.services.maintenance.drive_folders import DriveFolders
@@ -106,6 +110,9 @@ class Runtime:
     channels: ChannelGateway
     accounting_http: httpx.AsyncClient
     accounting: AccountingAdapter
+    embedder: Embedder | None  # search by meaning; None without a Voyage key (D-056)
+    mail_search: MailSearch | None  # None when the mail memory is turned off
+    voyage_http: httpx.AsyncClient
 
     @contextlib.asynccontextmanager
     async def open_maintenance(self, organization_id: uuid.UUID) -> AsyncIterator[Maintenance]:
@@ -176,10 +183,13 @@ class Runtime:
             )
 
     def job_worker(self) -> JobWorker:
+        memory = self.settings.mail_memory_enabled
+        max_bytes = self.settings.max_upload_mb * 1024 * 1024
         processor = DocumentProcessor(
             self.open_organization,
             self.document_reader,
-            max_bytes=self.settings.max_upload_mb * 1024 * 1024,
+            max_bytes=max_bytes,
+            on_read=MailFacts(self.session_factory) if memory else None,
         )
         executor = ApprovalExecutor(
             functools.partial(self.open_organization, actor=APPROVALS_ACTOR), self.job_queue
@@ -191,7 +201,8 @@ class Runtime:
             self.copilot_model,
             self.job_queue,
             frontend_url=frontend,
-            max_bytes=self.settings.max_upload_mb * 1024 * 1024,
+            max_bytes=max_bytes,
+            mail=self.mail_search,
         )
         then_arrange = functools.partial(_then_arrange, self.job_queue)
         return JobWorker(
@@ -200,7 +211,10 @@ class Runtime:
                 PROCESS_DOCUMENT: then_arrange(processor),
                 EXECUTE_APPROVAL: then_arrange(executor),
                 PROCESS_MESSAGE: then_arrange(pipeline),
-                GMAIL_SYNC: GmailSync(self.channels, self.job_queue),
+                GMAIL_SYNC: GmailSync(self.channels, self.job_queue, memory=memory),
+                INDEX_MAIL: MailIndexer(
+                    self.channels, self.session_factory, self.embedder, max_bytes=max_bytes
+                ),
                 NOTIFY_APPROVAL: ApprovalNotifier(self.open_organization, self.channels, frontend),
                 CHANNEL_DECISION: then_arrange(
                     ChannelDecider(self.open_organization, self.channels, self.job_queue)
@@ -264,6 +278,7 @@ class Runtime:
         await self.google_http.aclose()
         await self.channels_http.aclose()
         await self.accounting_http.aclose()
+        await self.voyage_http.aclose()
         await self.engine.dispose()
 
 
@@ -277,6 +292,7 @@ def build_runtime(
     copilot_model: CopilotModel | None = None,
     channels_http: httpx.AsyncClient | None = None,
     accounting_http: httpx.AsyncClient | None = None,
+    embedder: Embedder | None = None,
 ) -> Runtime:
     engine = create_engine(settings.database_url)
     session_factory = create_session_factory(engine)
@@ -332,6 +348,17 @@ def build_runtime(
         redirect_uri=settings.xero_redirect_uri,
         scopes=settings.xero_scopes,
     )
+    # Mail memory (D-056): vectors from Voyage AI when a key is set (tests pass a fake).
+    voyage_http = httpx.AsyncClient(timeout=60.0)
+    if embedder is None and settings.voyage_api_key is not None:
+        embedder = VoyageEmbedder(
+            voyage_http,
+            api_key=settings.voyage_api_key.get_secret_value(),
+            model=settings.voyage_model,
+        )
+    mail_search = (
+        MailSearch(session_factory, channels, embedder) if settings.mail_memory_enabled else None
+    )
     return Runtime(
         settings=settings,
         engine=engine,
@@ -349,4 +376,7 @@ def build_runtime(
         channels=channels,
         accounting_http=accounting_http,
         accounting=accounting,
+        embedder=embedder,
+        mail_search=mail_search,
+        voyage_http=voyage_http,
     )

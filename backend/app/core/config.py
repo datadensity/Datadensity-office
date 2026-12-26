@@ -117,6 +117,12 @@ class Settings(BaseSettings):
     public_api_url: str = "http://localhost:8000"
     gmail_enabled: bool = True  # uses the Google OAuth client above
     gmail_poll_minutes: int = Field(default=5, ge=1, le=60)
+    # Mail memory (D-056): every new email in the connected mailbox, from the day it
+    # was connected, kept searchable for the copilot. Search by meaning needs a Voyage
+    # AI key (https://dash.voyageai.com); without one, search is by words only.
+    mail_memory_enabled: bool = True
+    voyage_api_key: SecretStr | None = None
+    voyage_model: str = "voyage-4-lite"
     slack_client_id: str = ""
     slack_client_secret: SecretStr = SecretStr("")
     slack_signing_secret: SecretStr = SecretStr("")
@@ -146,7 +152,7 @@ class Settings(BaseSettings):
     def _async_driver(cls, value: str) -> str:
         return async_database_url(value)
 
-    @field_validator("cookie_domain", "anthropic_api_key", mode="before")
+    @field_validator("cookie_domain", "anthropic_api_key", "voyage_api_key", mode="before")
     @classmethod
     def _empty_is_none(cls, value: object) -> object:
         return value or None

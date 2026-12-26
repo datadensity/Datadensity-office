@@ -487,7 +487,8 @@ s += table(
         ],
         [
             "Integrations",
-            "Connections to Google Drive, the spreadsheet and Gmail. Usually set up once.",
+            "Connections to Google Drive, the spreadsheet and Gmail, and the <b>Mail memory</b>: how many emails the "
+            "Copilot can search, and <b>Forget mail memory</b> (owner only; nothing is deleted from Gmail).",
         ],
         [
             "Settings",
@@ -522,6 +523,26 @@ s += says(
         "Which customers have outstanding invoices?",
         "What's our bank balance?",
     ]
+)
+s.append(P("To find something in your email", h2))
+s += says(
+    [
+        "Bring out all the invoices over 2.5 lakh from my email.",
+        "What did Airtel bill us in December?",
+        "Find the email where the landlord sent the new rent agreement.",
+    ]
+)
+s += box(
+    "How email search works",
+    [
+        "■ From the day Gmail is connected, every new email is kept for searching, with the text of its PDFs. "
+        "Older mail isn't copied: for it, the Copilot looks in Gmail by words.",
+        "■ Amounts come from the documents attached to emails, as the app read them. "
+        "An invoice written in the email itself (an order confirmation, for example) is saved as a PDF and read too, "
+        "even when the subject doesn't say “invoice”.",
+        "■ Each email found has a link that opens it in Gmail.",
+        "■ Only owners and admins can search the company's email.",
+    ],
 )
 s.append(P("What happens next", h2))
 s += steps(
@@ -1274,6 +1295,7 @@ s += table(
             "Copilot: “Which invoices are overdue?” or Invoices → <b>Overdue</b>",
         ],
         ["See what I owe", "Copilot: “How much do we owe vendors?”"],
+        ["Find something in my email", "Copilot: “Invoices over 2.5 lakh from my email”"],
         [
             "Speak instead of type",
             "Copilot → <b>Speak</b> → talk → <b>Stop</b> → check → <b>Enter</b>",

@@ -28,6 +28,7 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 | 19 | Onboarding link emailed to the new employee (D-053) | Yes | No |
 | 20 | Browser end-to-end tests: six flows in Playwright, in CI (D-054) | Yes: 7 tests pass, twice in a row | Not applicable |
 | 21 | One mailbox per organisation, replaced only when confirmed (D-055) | Yes (API test and `06-team`) | No |
+| 22 | Mail memory: the copilot searches new email and its documents; invoices in the email body are filed (D-056) | Yes: SQLite, Postgres with and without pgvector, `07-mail-memory` | No |
 
 ## Now
 
@@ -78,4 +79,5 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 - Sidebar counts refresh on a timer. Activity shows "Updated", not what changed.
 - Frontend has no unit tests (browser flows: D-054). The frontend CSP still allows `'unsafe-inline'` scripts.
 - Gmail for other companies needs Google's restricted-scope verification (CASA).
+- Mail memory: new mail only (from the day Gmail is connected); scanned documents are found through what the reader read, not OCR; email search through Slack or WhatsApp works for managers but answers without the table.
 - Payment execution is outside the MVP (plan §7.4).

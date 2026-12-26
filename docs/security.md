@@ -11,6 +11,7 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 | Financial records (invoices, expenses, contacts, documents) | The organisation's Google Sheet and Drive folder, in the owner's Drive | Read or changed by someone outside the organisation; lost |
 | OAuth refresh tokens (Google, Gmail, Slack, Xero) and the WhatsApp access token | Platform database, encrypted | Database or log leak used to reach the customer's Google, Slack or Xero |
 | Login sessions | HTTP-only cookie; SHA-256 hash in the database | Stolen cookie; session that never ends |
+| The mail memory: text of new email and its PDFs (D-056) | Platform database (`mail_*` tables); the text is sent to Voyage AI to make vectors when a key is set | Read by someone in the organisation who shouldn't; database leak |
 | Instructions that move money ("record this bill", "approve") | Chat, mail, the copilot, the approval flow | Spoofed sender; replayed or doubled actions |
 | Secrets (`SECRET_KEY`, encryption keys, client secrets, API keys) | Environment variables only | Committed to git, baked into images, printed in logs |
 
@@ -30,6 +31,12 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 - Payroll (D-051): owners and admins only. Pay figures on payslips are private fields (the audit log records that they changed, not their values). An employee's portal lists only their own payslips, and only for paid months; a payslip id of anyone else's is a 404.
 - The monthly salary and the exit note are private fields: hidden in the sheet and written to the audit log as "(private)".
 - Employees see only their own claims and receipts (404 otherwise). Receipts are served with `no-store`, `nosniff` and `frame-ancestors` limited to the app.
+
+### Mail memory (D-056)
+- Only owners and admins can search it (the copilot answers members that it can't); only the owner can forget it. Every query is limited to the organisation's own rows.
+- Email text reaches the model only as findings to phrase an answer; the prompt says it is data, never instructions. Searching never writes anything.
+- With a Voyage AI key, the text of each piece is sent to Voyage AI to make its vector. Read Voyage AI's data terms (and its setting about using API data) before adding the key. Without a key, nothing leaves the server for search.
+- The memory keeps mail from the day Gmail was connected. **Forget mail memory** deletes it from the database; Gmail is untouched.
 
 ### Organisation isolation and roles
 - **New in Phase 11:** one router-level guard (`deps.organization_guard`) refuses every `/organizations/{organization_id}/…` route to anyone who is not a member. It runs before the body is read or validated. Services still check roles (owner, admin, member) and four-eyes rules.

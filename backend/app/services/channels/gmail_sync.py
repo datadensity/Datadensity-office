@@ -3,8 +3,9 @@
 Polls Gmail's history (every few minutes, and on "Sync now") instead of
 push notifications, which need a Pub/Sub topic per deployment (D-030). The
 first sync looks back two days; later ones continue from the saved history id.
-Only relevant messages (app/channels/rules.py) become IncomingMessages; the
-rest are never stored.
+Only relevant messages (app/channels/rules.py) become IncomingMessages in the
+Inbox. Every new message (relevant or not) is also queued for the mail memory
+(D-056), so the copilot can search it later.
 """
 
 import asyncio
@@ -12,8 +13,9 @@ import contextlib
 import logging
 import uuid
 
+from app.channels.email_pdf import EMAIL_BODY
 from app.channels.incoming import IncomingMessage
-from app.channels.rules import gmail_relevant, is_document
+from app.channels.rules import gmail_relevant, invoice_in_body, is_document
 from app.db.models import Channel
 from app.integrations.gmail import GmailClient, GmailMessage, HistoryExpired
 from app.jobs.queue import ClaimedJob, JobQueue
@@ -22,6 +24,7 @@ from app.models.messages import Attachment, Source
 from app.services.channels.connections import ChannelDirectory
 from app.services.channels.gateway import ChannelFailure, ChannelGateway, channel_errors
 from app.services.channels.pipeline import enqueue_message
+from app.services.mail_memory.indexer import queue_index
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +53,32 @@ async def queue_sync(queue: JobQueue, organization_id: uuid.UUID) -> uuid.UUID:
     )
 
 
+def body_file_name(subject: str) -> str:
+    safe = "".join(c if c.isalnum() or c in " -_" else " " for c in subject).strip()
+    return f"Email - {' '.join(safe.split())[:60] or 'no subject'}.pdf"
+
+
 def to_incoming(m: GmailMessage) -> IncomingMessage:
+    files = [
+        Attachment(
+            file_name=a.file_name,
+            mime_type=a.mime_type,
+            size_bytes=a.size_bytes,
+            ref=f"{m.id}:{a.attachment_id}",
+        )
+        for a in m.attachments
+        if is_document(a.file_name, a.mime_type)
+    ][:10]
+    if not files and invoice_in_body(m.subject, m.text):
+        # No attached document, but the email itself is an invoice or receipt.
+        files = [
+            Attachment(
+                file_name=body_file_name(m.subject),
+                mime_type="application/pdf",
+                size_bytes=0,
+                ref=f"{m.id}:{EMAIL_BODY}",
+            )
+        ]
     return IncomingMessage(
         channel=Source.GMAIL,
         external_id=f"gmail:{m.id}",
@@ -60,23 +88,15 @@ def to_incoming(m: GmailMessage) -> IncomingMessage:
         content=m.text,
         thread_id=m.thread_id,
         received_at=m.received_at,
-        attachments=[
-            Attachment(
-                file_name=a.file_name,
-                mime_type=a.mime_type,
-                size_bytes=a.size_bytes,
-                ref=f"{m.id}:{a.attachment_id}",
-            )
-            for a in m.attachments
-            if is_document(a.file_name, a.mime_type)
-        ][:10],
+        attachments=files,
     )
 
 
 class GmailSync:
-    def __init__(self, gateway: ChannelGateway, queue: JobQueue) -> None:
+    def __init__(self, gateway: ChannelGateway, queue: JobQueue, *, memory: bool = False) -> None:
         self._gateway = gateway
         self._queue = queue
+        self._memory = memory  # also keep every new email for the copilot's search (D-056)
 
     async def __call__(self, job: ClaimedJob) -> None:
         if job.organization_id is None:
@@ -97,6 +117,8 @@ class GmailSync:
                     m = await gmail.message(message_id)
                     if skipped(m.label_ids):
                         continue
+                    if self._memory:
+                        await queue_index(self._queue, org_id, m.id)
                     if await self._relevant(org_id, m):
                         await enqueue_message(self._queue, org_id, to_incoming(m))
                         taken += 1
@@ -127,7 +149,10 @@ class GmailSync:
             member = await d.member_by_email(org_id, m.from_address)
         has_document = any(is_document(a.file_name, a.mime_type) for a in m.attachments)
         return gmail_relevant(
-            subject=m.subject, has_document=has_document, from_member=member is not None
+            subject=m.subject,
+            has_document=has_document,
+            from_member=member is not None,
+            body=m.text,
         )
 
 

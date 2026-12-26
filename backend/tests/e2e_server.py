@@ -40,7 +40,7 @@ from app.main import create_app
 from tests.fake_channel_apis import FakeChannelApis
 from tests.fake_google_apis import FakeGoogleApis
 from tests.fake_xero import FakeXero
-from tests.support import FakeCopilot, FakeGoogle, FakeReader, identity, migrate
+from tests.support import FakeCopilot, FakeEmbedder, FakeGoogle, FakeReader, identity, migrate
 
 NO_WAIT = RetryPolicy(max_attempts=3, base_delay=0, max_delay=0)
 
@@ -115,6 +115,7 @@ def build(app_url: str, server: str, database: Path) -> FastAPI:
         copilot_model=copilot,
         channels_http=FakeChannelApis().client(),
         accounting_http=FakeXero().client(),
+        embedder=FakeEmbedder(),  # search by meaning, as with a Voyage key
     )
     app.include_router(_control(app, google, apis, reader, copilot))
     return app
@@ -175,7 +176,9 @@ def _control(
     @router.post("/inbox")
     async def arrive(body: MailIn) -> dict[str, str]:
         message_id = f"e2e-{len(apis.gmail) + 1}"
-        files = [(body.pdf_name, "application/pdf", TINY_PDF)] if body.pdf_name else None
+        # Each file name its own bytes: identical files would be one document (duplicates).
+        pdf = TINY_PDF.replace(b"%%EOF", f"% {body.pdf_name}\n%%EOF".encode())
+        files = [(body.pdf_name, "application/pdf", pdf)] if body.pdf_name else None
         apis.add_mail(
             message_id,
             sender=body.sender,

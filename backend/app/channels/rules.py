@@ -3,8 +3,9 @@
 Pure functions, so the rules are easy to read and test:
 
 - Gmail: a mailbox holds much more than finance. Only messages with a
-  document-like attachment, from a member, or with finance words in the
-  subject are taken in; the rest are never stored (privacy, D-030).
+  document-like attachment, from a member, with finance words in the subject,
+  or with an invoice or receipt in the body (D-056) are taken in to the Inbox.
+  (Every new email is also kept in the mail memory for search, D-056.)
 - Files: only what the document reader can read (PDF, JPEG, PNG) is filed.
 - Instructions: only a member's text is read as an instruction. Anyone else's
   message can only bring documents (a vendor emailing a bill), never commands.
@@ -48,8 +49,32 @@ def mentions_finance(text: str) -> bool:
     return bool(_WORDS.search(text))
 
 
-def gmail_relevant(*, subject: str, has_document: bool, from_member: bool) -> bool:
-    return has_document or from_member or mentions_finance(subject)
+# An invoice or receipt written in the email itself (order confirmations, SaaS
+# receipts), often under a subject without finance words: "Your order #4411".
+_BODY_WORDS = re.compile(
+    r"\b(tax invoice|invoice|receipt|bill (?:no|number|amount|date)|amount (?:due|paid|payable)"
+    r"|total (?:due|amount|payable)|grand total|order total|payment (?:received|successful)"
+    r"|gstin|bill to|billed to)\b",
+    re.I,
+)
+_MONEY = re.compile(
+    r"(?:[₹$€£]|\b(?:rs\.?|inr|usd|eur|gbp|aed|sgd)(?![a-z]))\s?\d[\d,]*(?:\.\d{1,2})?"
+    r"|\b\d[\d,]*(?:\.\d{1,2})?\s?(?:inr|usd|eur|gbp|rupees)\b",
+    re.I,
+)
+
+
+def invoice_in_body(subject: str, text: str) -> bool:
+    """An email whose own text reads like an invoice or receipt: invoice words and
+    an amount with a currency. Such an email is filed as a PDF document (D-056)."""
+    body = f"{subject}\n{text[:20_000]}"
+    return bool(_BODY_WORDS.search(body)) and bool(_MONEY.search(body))
+
+
+def gmail_relevant(*, subject: str, has_document: bool, from_member: bool, body: str = "") -> bool:
+    return (
+        has_document or from_member or mentions_finance(subject) or invoice_in_body(subject, body)
+    )
 
 
 def whatsapp_number(value: str) -> str:

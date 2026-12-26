@@ -20,15 +20,29 @@ These hold what the platform needs to operate, never business records
 - employee_access            onboarding and PIN reset links, portal PINs of employees (D-048;
                              the employee record itself is in the Employees tab)
 - employee_sessions          signed-in employee portal sessions (D-049)
+- mail_messages, mail_chunks the mail memory: new email of the connected mailbox, split
+                             into searchable pieces (D-056; never in Sheets)
+- mail_facts                 what the document reader found in emailed documents
 
 Any change here needs a migration in `migrations/versions/`.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import JSON, ForeignKey, Index, String, Text, UniqueConstraint, text, true
+from sqlalchemy import (
+    JSON,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, utc_now
@@ -473,3 +487,83 @@ class EmployeeSession(Base):
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     expires_at: Mapped[datetime]
     user_agent: Mapped[str | None] = mapped_column(String(512))
+
+
+class MailMessage(Base):
+    """One email of the organisation's connected mailbox, kept for the copilot's
+    mail search (D-056). Only mail that arrived after the mailbox was connected."""
+
+    __tablename__ = "mail_messages"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "gmail_id"),
+        Index("ix_mail_messages_received", "organization_id", "received_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    mailbox: Mapped[str] = mapped_column(String(320))
+    gmail_id: Mapped[str] = mapped_column(String(64))
+    thread_id: Mapped[str] = mapped_column(String(64))
+    sender: Mapped[str] = mapped_column(String(320))
+    sender_name: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(500))
+    received_at: Mapped[datetime]
+    attachment_names: Mapped[str] = mapped_column(Text, default="")  # one per line
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class MailChunk(Base):
+    """A searchable piece of an email: its text or an attachment's. On Postgres with
+    pgvector the migration adds an `embedding vector(512)` column and the search
+    indexes (MAIL_PG_EXTRAS); elsewhere the vector is kept as JSON here."""
+
+    __tablename__ = "mail_chunks"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("mail_messages.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int]
+    source: Mapped[str] = mapped_column(String(255))  # "email" or the attachment's name
+    text: Mapped[str] = mapped_column(Text)
+    embedded: Mapped[bool] = mapped_column(default=False)
+    embedding_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class MailFact(Base):
+    """What the document reader found in a document that came by email: kind,
+    counterparty, number, date and amount, so "invoices over 2.5 lakh" is an exact
+    filter (D-056). Copied from the Documents tab when the document is read."""
+
+    __tablename__ = "mail_facts"
+    __table_args__ = (UniqueConstraint("organization_id", "document_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    gmail_id: Mapped[str] = mapped_column(String(64))
+    thread_id: Mapped[str] = mapped_column(String(64))
+    document_id: Mapped[uuid.UUID]
+    file_name: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(32))  # extraction.DocumentType
+    counterparty: Mapped[str] = mapped_column(String(500))
+    number: Mapped[str] = mapped_column(String(255))
+    issue_date: Mapped[date | None]
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    currency: Mapped[str] = mapped_column(String(8))
+    summary: Mapped[str] = mapped_column(Text)
+    subject: Mapped[str] = mapped_column(String(500))
+    sender: Mapped[str] = mapped_column(String(320))
+    received_at: Mapped[datetime]
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+# Postgres-only parts of mail_chunks, made by migration 0013 when pgvector is
+# available, and not mapped above (the models must work on SQLite too).
+MAIL_PG_EXTRAS = frozenset({"embedding", "ix_mail_chunks_embedding", "ix_mail_chunks_tsv"})

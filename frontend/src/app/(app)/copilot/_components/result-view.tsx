@@ -94,7 +94,16 @@ export function ResultView({ result }: { result: QueryResult }) {
                       key={c.key}
                       align={c.kind === "money" || c.kind === "number" ? "right" : undefined}
                     >
-                      {j === 0 && row.href ? (
+                      {j === 0 && row.href?.startsWith("https://") ? (
+                        <a
+                          href={row.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline decoration-line-strong underline-offset-4 hover:text-accent"
+                        >
+                          {content}
+                        </a>
+                      ) : j === 0 && row.href ? (
                         <Link
                           href={row.href}
                           className="underline decoration-line-strong underline-offset-4 hover:text-accent"

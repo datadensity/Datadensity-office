@@ -151,6 +151,7 @@ Use the **session** pooler (port 5432). The direct connection is IPv6-only, whic
 | `TOKEN_ENCRYPTION_KEYS` | From B4 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | From B1 |
 | `ANTHROPIC_API_KEY` | From B2 |
+| `VOYAGE_API_KEY` | Optional: search email by meaning (dash.voyageai.com → **API keys**). Without it the copilot searches email by words |
 | `SENTRY_DSN` | Leave empty (optional error tracking, sentry.io) |
 
 3. **Apply.** The first build takes 5–10 minutes. The container runs the database migrations, then starts.

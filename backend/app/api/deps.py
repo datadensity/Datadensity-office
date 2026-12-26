@@ -39,7 +39,7 @@ from app.services.maintenance.backups import BackupService
 from app.services.maintenance.drive_events import queue_arrange
 from app.services.maintenance.integrity import IntegrityService
 from app.services.maintenance.monitor import JobMonitor
-from app.services.organization_service import OrganizationService, approval_policy
+from app.services.organization_service import MANAGERS, OrganizationService, approval_policy
 from app.services.session_service import SessionService
 from app.services.spreadsheet_service import SpreadsheetMissing, SpreadsheetService
 
@@ -262,6 +262,8 @@ async def get_copilot(
         spreadsheets.finance_context(membership, actor=f"user:{user.email}"),
         request.app.state.copilot_model,
         organization_name=membership.organization.name,
+        mail=request.app.state.mail_search,
+        mail_allowed=membership.role in MANAGERS,
     )
 
 

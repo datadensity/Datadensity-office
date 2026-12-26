@@ -1,5 +1,7 @@
 """Test doubles and flow helpers shared by the test modules."""
 
+import hashlib
+import re
 import uuid
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -13,6 +15,7 @@ from app.core.errors import AuthenticationError
 from app.documents.extraction import Extraction, ReadError
 from app.integrations.google_api import GoogleReauthRequired
 from app.integrations.google_oauth import DRIVE_FILE_SCOPE, GoogleIdentity, TokenResponse
+from app.mail_memory.text import EMBEDDING_DIMENSIONS
 from app.models.accounting import SyncRecord
 from app.models.approvals import ApprovalRequest
 from app.models.banking import BankAccount, BankTransaction
@@ -214,3 +217,40 @@ def memory_context(
         payslips=InMemoryRepository[Payslip]("Payslip"),
         actor=actor,
     )
+
+
+class FakeEmbedder:
+    """Stands in for Voyage AI. A word becomes one dimension, and words in the same
+    CONCEPTS group share it, so "rent agreement" is near "lease deed" although no
+    word is the same: enough to show search by meaning working."""
+
+    CONCEPTS = (
+        ("rent", "rental", "lease", "tenancy", "landlord"),
+        ("agreement", "deed", "contract"),
+        ("laptop", "macbook", "notebook", "computer"),
+    )
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []
+        self.fail: Exception | None = None
+
+    def _dimension(self, word: str) -> int:
+        for index, group in enumerate(self.CONCEPTS):
+            if word in group:
+                return index
+        return len(self.CONCEPTS) + int(hashlib.sha256(word.encode()).hexdigest(), 16) % (
+            EMBEDDING_DIMENSIONS - len(self.CONCEPTS)
+        )
+
+    async def embed(self, texts, kind):
+        self.calls.append((kind, len(texts)))
+        if self.fail is not None:
+            raise self.fail
+        out = []
+        for text in texts:
+            vector = [0.0] * EMBEDDING_DIMENSIONS
+            for word in re.findall(r"[a-z]+", text.lower()):
+                dimension = self._dimension(word)
+                vector[dimension] += 5.0 if dimension < len(self.CONCEPTS) else 1.0
+            out.append(vector)
+        return out

@@ -19,6 +19,7 @@ const EXAMPLES = [
   "Which invoices are overdue?",
   "How much do we owe vendors?",
   "What did we spend this month?",
+  "Find the invoices over ₹2,50,000 in my email.",
   "Which customers have outstanding invoices?",
 ];
 
@@ -153,7 +154,7 @@ export function CopilotView() {
           placeholder={
             voice.listening
               ? "Listening… speak, then press Stop and check the text"
-              : "Describe a transaction or ask about your books"
+              : "Describe a transaction, or ask about your books or your email"
           }
           rows={3}
           disabled={pending}

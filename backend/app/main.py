@@ -34,6 +34,7 @@ from app.db.session import database_check
 from app.documents.extraction import DocumentReader
 from app.integrations.google_api import RetryPolicy
 from app.integrations.google_oauth import GoogleOAuthClient
+from app.mail_memory.text import Embedder
 from app.runtime import build_runtime
 from app.services.health_service import HealthService
 from app.services.hr.onboarding import ONBOARDING_UPLOAD_BYTES
@@ -51,6 +52,7 @@ def create_app(
     copilot_model: CopilotModel | None = None,
     channels_http: httpx.AsyncClient | None = None,
     accounting_http: httpx.AsyncClient | None = None,
+    embedder: Embedder | None = None,
 ) -> FastAPI:
     """Builds the app. The keyword arguments exist so tests can substitute
     Google's, Slack's and Meta's endpoints and the AI models; production
@@ -70,6 +72,7 @@ def create_app(
         copilot_model=copilot_model,
         channels_http=channels_http,
         accounting_http=accounting_http,
+        embedder=embedder,
     )
 
     @asynccontextmanager
@@ -114,6 +117,7 @@ def create_app(
     app.state.copilot_model = runtime.copilot_model
     app.state.channels = runtime.channels
     app.state.accounting = runtime.accounting
+    app.state.mail_search = runtime.mail_search
 
     app.state.health_service = HealthService()
     app.state.health_service.register("database", database_check(runtime.engine))

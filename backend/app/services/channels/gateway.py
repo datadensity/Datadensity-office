@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.channels.email_pdf import EMAIL_BODY, email_pdf
 from app.core.errors import AppError
 from app.core.security import TokenCipher
 from app.db.models import Channel, ChannelConnection
@@ -135,7 +136,16 @@ class ChannelGateway:
                         raise ChannelFailure("Reconnect Gmail.", retryable=False, revoked=True)
                     message_id, _, attachment_id = attachment.ref.partition(":")
                     gmail = GmailClient(self.clients.workspace.api(owner))
-                    content = await gmail.attachment(message_id, attachment_id)
+                    if attachment_id == EMAIL_BODY:  # the email itself, as a PDF (D-056)
+                        m = await gmail.message(message_id)
+                        content = email_pdf(
+                            sender=f"{m.from_name} <{m.from_address}>".strip(),
+                            subject=m.subject,
+                            received_at=m.received_at,
+                            text=m.text,
+                        )
+                    else:
+                        content = await gmail.attachment(message_id, attachment_id)
                 case Source.SLACK:
                     content = await self.clients.slack.download(
                         token, attachment.ref, max_bytes=self._max_bytes

@@ -28,6 +28,7 @@ from app.core.errors import DomainValidationError
 from app.db.base import utc_now
 from app.jobs.queue import ClaimedJob, JobQueue
 from app.jobs.worker import JobError
+from app.mail_memory.query import MailSearcher
 from app.models.messages import (
     Attachment,
     Message,
@@ -41,6 +42,7 @@ from app.services.channels.gateway import ChannelFailure, ChannelGateway, descri
 from app.services.copilot import CopilotService, CopilotUnavailableError
 from app.services.documents.processor import OrganizationHandle
 from app.services.documents.service import DocumentService, DuplicateDocument
+from app.services.organization_service import MANAGERS
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +106,9 @@ class MessagePipeline:
         *,
         frontend_url: str,
         max_bytes: int,
+        mail: MailSearcher | None = None,
     ) -> None:
+        self._mail = mail
         self._open = open_organization
         self._gateway = gateway
         self._copilot = copilot
@@ -286,7 +290,13 @@ class MessagePipeline:
                 return Outcome(MessageStatus.DONE, MessageIntent.DOCUMENTS, files_note, files_note)
             return Outcome(MessageStatus.IGNORED, MessageIntent.NOT_FINANCE, "Nothing to do.")
 
-        copilot = CopilotService(org.ctx, self._copilot, organization_name=org.name)
+        copilot = CopilotService(
+            org.ctx,
+            self._copilot,
+            organization_name=org.name,
+            mail=self._mail,
+            mail_allowed=member.role in MANAGERS,
+        )
         try:
             answer = await copilot.ask(text[:2000], [])
         except CopilotUnavailableError as exc:

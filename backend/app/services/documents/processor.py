@@ -9,7 +9,7 @@ the document first and does nothing unless it is still waiting to be read.
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from uuid import UUID
@@ -38,15 +38,23 @@ class OrganizationHandle:
 
 
 OpenOrganization = Callable[[uuid.UUID], AbstractAsyncContextManager[OrganizationHandle]]
+# Told about each document once it is read (the mail memory's facts, D-056).
+OnRead = Callable[[OrganizationHandle, Document], Awaitable[None]]
 
 
 class DocumentProcessor:
     def __init__(
-        self, open_organization: OpenOrganization, reader: DocumentReader, *, max_bytes: int
+        self,
+        open_organization: OpenOrganization,
+        reader: DocumentReader,
+        *,
+        max_bytes: int,
+        on_read: OnRead | None = None,
     ) -> None:
         self._open = open_organization
         self._reader = reader
         self._max_bytes = max_bytes
+        self._on_read = on_read
 
     async def __call__(self, job: ClaimedJob) -> None:
         if job.organization_id is None:
@@ -95,7 +103,7 @@ class DocumentProcessor:
         except ReadError as exc:
             raise JobError(str(exc), retryable=exc.retryable) from None
 
-        await self._update(
+        read = await self._update(
             ctx,
             await ctx.documents.get(ctx.organization_id, document_id),
             extraction=extraction,
@@ -108,6 +116,11 @@ class DocumentProcessor:
             "document read",
             extra={"document_id": str(doc.id), "document_type": extraction.document_type.value},
         )
+        if self._on_read is not None:
+            try:  # the document is read and saved either way
+                await self._on_read(org, read)
+            except Exception:
+                logger.exception("after-read step failed", extra={"document_id": str(doc.id)})
 
     async def _record_failure(
         self, org: OrganizationHandle, document_id: UUID, message: str, *, final: bool

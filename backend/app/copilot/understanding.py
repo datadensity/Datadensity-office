@@ -52,6 +52,7 @@ class Topic(StrEnum):
     INVOICES = "invoices"  # find invoices by customer, number, status, period
     OVERVIEW = "overview"
     BANK_BALANCES = "bank_balances"  # how much is in each bank and cash account
+    MAIL = "mail"  # search the connected mailbox's emails and attachments (D-056)
     NONE = "none"
 
 
@@ -103,6 +104,14 @@ class Understanding(BaseModel):
     date_from: Text = ""
     date_to: Text = ""
     missing: Text = ""  # what to ask the person when the instruction is too vague
+    # Mail search (topic mail, D-056)
+    mail_search: Text = ""
+    mail_kind: Literal[
+        "", "invoice", "bill", "sales_invoice", "receipt", "payment", "credit_note", "any_document"
+    ] = ""
+    mail_from: Text = ""
+    amount_min: Text = ""
+    amount_max: Text = ""
 
 
 def _string(description: str) -> dict[str, Any]:
@@ -188,6 +197,33 @@ UNDERSTANDING_SCHEMA: dict[str, Any] = {
             "If the intent is unclear or something essential is missing, one short question "
             "to ask the person. Otherwise empty."
         ),
+        "mail_search": _string(
+            "Topic mail only: what to look for in the emails and their attachments, in a "
+            "few words, followed by other words the email might use for it (synonyms, "
+            "the likely sender or product). Empty when only amounts or a kind are asked."
+        ),
+        "mail_kind": {
+            "type": "string",
+            "enum": [
+                "",
+                "invoice",
+                "bill",
+                "sales_invoice",
+                "receipt",
+                "payment",
+                "credit_note",
+                "any_document",
+            ],
+            "description": "Topic mail only: the kind of document asked for, if any. "
+            "invoice = any invoice (bills from vendors and invoices to customers); bill = "
+            "vendor bills only; sales_invoice = invoices we sent. Empty when not asked.",
+        },
+        "mail_from": _string(
+            "Topic mail only: the sender or company the emails or documents are from or "
+            "about, as written. Empty if not said."
+        ),
+        "amount_min": _string(f"Topic mail only: smallest amount asked for. {_AMOUNT}"),
+        "amount_max": _string(f"Topic mail only: largest amount asked for. {_AMOUNT}"),
     },
 }
 UNDERSTANDING_SCHEMA["required"] = list(UNDERSTANDING_SCHEMA["properties"])
