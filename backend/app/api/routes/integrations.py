@@ -1,7 +1,7 @@
 """Connections to external services: the user's Google Drive/Sheets grant
 (Phase 2), and the browser flows that connect Gmail and Slack (Phase 8).
 
-GET /integrations/gmail/connect?organization_id=   Google consent for read-only Gmail
+GET /integrations/gmail/connect?organization_id=[&replace=1]   Google consent for Gmail
 GET /integrations/slack/connect?organization_id=   Slack app install
 GET /integrations/slack/callback                   Slack redirects here
 GET /integrations/xero/connect?organization_id=    Xero consent (accounting, Phase 10)
@@ -24,13 +24,11 @@ from app.api.deps import (
     CredentialServiceDep,
     CurrentUserDep,
     OptionalUserDep,
-    OrganizationServiceDep,
     SettingsDep,
 )
 from app.api.schemas.integrations import GoogleConnectionOut
 from app.core.errors import AppError
 from app.services.auth_service import safe_next_path
-from app.services.organization_service import MANAGERS
 
 logger = logging.getLogger(__name__)
 
@@ -87,15 +85,18 @@ async def gmail_connect(
     organization_id: uuid.UUID,
     user: OptionalUserDep,
     auth: AuthServiceDep,
-    orgs: OrganizationServiceDep,
+    setup: ChannelSetupDep,
     settings: SettingsDep,
     next: Annotated[str | None, Query(description="Frontend path to return to")] = None,
+    replace: Annotated[
+        bool, Query(description="Confirmed: replace a mailbox someone else connected")
+    ] = False,
 ) -> RedirectResponse:
     """Start the read-only Gmail grant; finished by /auth/google/callback."""
     if user is None:
         return _login(settings)
     try:  # refuse before Google's consent screen, not only after it
-        await orgs.get_membership(user, organization_id, roles=MANAGERS)
+        await setup.check_gmail_replace(user, organization_id, replace=replace)
     except AppError as exc:
         back = safe_next_path(next, "/integrations")
         query = urlencode({"error": exc.code})

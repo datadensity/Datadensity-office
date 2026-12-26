@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { ApiErrorAlert } from "@/components/finance/api-error-alert";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { useSession } from "@/components/session/session-provider";
 import {
   CHANNEL_LABEL,
   channelsApi,
@@ -21,7 +22,7 @@ import type { Resource } from "@/lib/use-resource";
 
 const DESCRIPTION: Record<Channel, string> = {
   GMAIL:
-    "Reads new mail in the connected mailbox (read-only). Bills and receipts are filed; members' instructions become drafts.",
+    "One mailbox for the whole organisation: its new mail is read (bills and receipts are filed; members' instructions become drafts), and HR emails are sent from it.",
   SLACK:
     "Members message the Datadensity office app or mention it. Approvers get requests with Approve and Reject buttons.",
   WHATSAPP:
@@ -52,6 +53,7 @@ export function ChannelsPanel({ orgId, overview, connected, errorCode }: Channel
       : null,
   );
   const [pending, setPending] = useState(false);
+  const { user } = useSession();
   const data = overview.data;
   const redirectError = oauthErrorMessage(errorCode ?? null);
 
@@ -79,6 +81,17 @@ export function ChannelsPanel({ orgId, overview, connected, errorCode }: Channel
     );
   }
 
+  /** Swapping someone else's mailbox for yours changes whose mail is read and who HR
+   * emails come from, so it is confirmed with both addresses named (D-055). */
+  function confirmReplace(e: MouseEvent<HTMLAnchorElement>, current: Connection) {
+    const ok = confirm(
+      `Replace ${current.display_name} with your mailbox, ${user.email}?\n\n` +
+        `From then on Datadensity office reads ${user.email} instead, and HR emails ` +
+        `(onboarding links, payslips, claim updates) are sent from that address.`,
+    );
+    if (!ok) e.preventDefault();
+  }
+
   if (!data) return <ApiErrorAlert error={overview.error} />;
   const by = Object.fromEntries(data.connections.map((c) => [c.channel, c])) as Partial<
     Record<Channel, Connection>
@@ -99,9 +112,16 @@ export function ChannelsPanel({ orgId, overview, connected, errorCode }: Channel
           available={data.available.gmail}
           detail={
             by.GMAIL &&
-            (by.GMAIL.last_sync_at
-              ? `Last checked ${formatDateTime(by.GMAIL.last_sync_at)}`
-              : "Waiting for the first check")
+            [
+              by.GMAIL.connected_by && by.GMAIL.connected_by !== by.GMAIL.display_name
+                ? `connected by ${by.GMAIL.connected_by}`
+                : null,
+              by.GMAIL.last_sync_at
+                ? `Last checked ${formatDateTime(by.GMAIL.last_sync_at)}`
+                : "Waiting for the first check",
+            ]
+              .filter(Boolean)
+              .join(" · ")
           }
           actions={
             manage &&
@@ -116,6 +136,19 @@ export function ChannelsPanel({ orgId, overview, connected, errorCode }: Channel
                 >
                   Check now
                 </Button>
+                {by.GMAIL.connected_by_me ? (
+                  <a href={gmailConnectUrl(orgId)} className={buttonClass("secondary")}>
+                    Reconnect
+                  </a>
+                ) : (
+                  <a
+                    href={gmailConnectUrl(orgId, "/integrations", true)}
+                    className={buttonClass("secondary")}
+                    onClick={(e) => confirmReplace(e, by.GMAIL!)}
+                  >
+                    Use my mailbox instead
+                  </a>
+                )}
                 <Button variant="secondary" disabled={pending} onClick={() => disconnect("GMAIL")}>
                   Disconnect
                 </Button>

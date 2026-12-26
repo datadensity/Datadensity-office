@@ -17,6 +17,9 @@ htmlcov/
 # Node / Next.js
 node_modules/
 .next/
+.next-e2e/
+frontend/e2e/report/
+frontend/e2e/results/
 out/
 *.tsbuildinfo
 next-env.d.ts

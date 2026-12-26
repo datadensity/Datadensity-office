@@ -26,6 +26,8 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 | 17 | HR part 4: salary and TDS (D-051) | Yes | Yes: a payroll month paid and the payslip email received (2026-12-25) |
 | 18 | Renamed to Datadensity office; help book in the repo (D-052) | Yes | Live on Render (4i7m) |
 | 19 | Onboarding link emailed to the new employee (D-053) | Yes | No |
+| 20 | Browser end-to-end tests: six flows in Playwright, in CI (D-054) | Yes: 7 tests pass, twice in a row | Not applicable |
+| 21 | One mailbox per organisation, replaced only when confirmed (D-055) | Yes (API test and `06-team`) | No |
 
 ## Now
 
@@ -74,6 +76,6 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 - Xero: payments, credit notes, attachments and contact updates are not synced; edits after sending are not resent. TallyPrime later.
 - WhatsApp numbers are linked without a confirmation code. No email notifications.
 - Sidebar counts refresh on a timer. Activity shows "Updated", not what changed.
-- Frontend has no unit or browser tests. The frontend CSP still allows `'unsafe-inline'` scripts.
+- Frontend has no unit tests (browser flows: D-054). The frontend CSP still allows `'unsafe-inline'` scripts.
 - Gmail for other companies needs Google's restricted-scope verification (CASA).
 - Payment execution is outside the MVP (plan §7.4).

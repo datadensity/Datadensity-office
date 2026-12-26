@@ -16,6 +16,11 @@ TEST_DATABASE_URL=postgresql+asyncpg://test:test@localhost:55432/t uv run pytest
 
 cd frontend
 npx tsc --noEmit && npm run lint && npm run build
+
+# browser end-to-end: builds into .next-e2e, starts both servers, runs every flow
+npx playwright install chromium   # once
+npm run e2e                       # about a minute after the build
+npm run e2e:report                # the HTML report, with traces of any failure
 ```
 
 ## How the tests are built
@@ -29,6 +34,21 @@ npx tsc --noEmit && npm run lint && npm run build
 - **Background jobs run on demand.** The `jobs` fixture runs every due job in the app's own event loop, so a test can assert on the state before and after.
 - **Two databases.** By default each test gets a fresh SQLite file. With `TEST_DATABASE_URL` set, each test starts from an empty Postgres schema, which exercises the advisory write lock and Postgres SQL. This run found a migration that only worked on SQLite.
 - **Concurrency is real.** `tests/test_concurrency.py` sends requests at the same moment through an async client on the app's event loop. They interleave at every await (database, fake Google, locks).
+
+## Browser end-to-end tests (D-054)
+
+`frontend/e2e/` drives the real web app in Chromium with Playwright. The frontend is a production build behind its own `/api/v1` proxy, as on Render. The backend is the real app run by `backend/tests/e2e_server.py`, with the same fakes as the API tests, a throwaway SQLite database and a fake Google consent page. It never touches a real database, spreadsheet, Drive, Gmail or AI model. Test-only `/__e2e/...` endpoints reset the data, choose who signs in, put mail in the fake inbox, queue what the fake reader and copilot return, and list the emails the app sent. The production image copies only `backend/app`, so none of this ships.
+
+| Spec | Flow |
+|---|---|
+| `01-setup` | Owner signs in, creates the organisation, connects Drive, creates the spreadsheet; signed-out visitors go to sign-in |
+| `02-finance` | Bank account, customer, invoice draft → approved → sent → paid (bank balance moves), an expense |
+| `03-people` | Add employee → onboarding link emailed → form with documents → welcome email with E-ID and joining letter; link single-use, wrong PIN refused, portal sign-in |
+| `04-email-intake` | Gmail connected → a bill in the inbox becomes a document → draft expense; self-sent mail is read, mail sent only to others is not |
+| `05-payroll-claims` | Portal claim → approved → paid, with emails; payroll month started → approved → paid, payslip emailed and in the portal |
+| `06-team` | Admin and member invited; the admin sees the owner's data; replacing the owner's mailbox asks first, naming both; a member sees no HR pages and can't connect channels |
+
+CI runs the suite on every push (job **Browser end-to-end**) and keeps the report when it fails.
 
 ## Plan §11 coverage
 
@@ -88,7 +108,6 @@ npx tsc --noEmit && npm run lint && npm run build
 
 ## Not covered by automated tests
 - **Real provider APIs.** Google, Slack, Meta, Xero and Claude are faked. The manual checklist below is the live test.
-- **Frontend unit or browser tests.** The frontend is checked by the type checker, the linter and the production build.
 - **The deployment.** CI builds the Render image; the running service is checked with the manual checklist.
 - **Load.** The Sheets API quota (per user per minute) is the expected limit, before the server.
 

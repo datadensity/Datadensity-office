@@ -37,6 +37,7 @@ class ConnectionOut(BaseModel):
     account: str
     display_name: str
     connected_by: str | None
+    connected_by_me: bool
     connected_at: datetime
     last_sync_at: datetime | None
     last_error: str | None

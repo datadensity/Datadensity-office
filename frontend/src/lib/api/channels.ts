@@ -17,6 +17,7 @@ export interface Connection {
   account: string;
   display_name: string;
   connected_by: string | null;
+  connected_by_me: boolean;
   connected_at: string;
   last_sync_at: string | null;
   last_error: string | null;
@@ -62,8 +63,12 @@ export const channelsApi = {
 };
 
 /** Browser navigations that start the Gmail grant and the Slack install. */
-export const gmailConnectUrl = (orgId: string, next = "/integrations") =>
-  apiUrl("/integrations/gmail/connect", { organization_id: orgId, next });
+export const gmailConnectUrl = (orgId: string, next = "/integrations", replace = false) =>
+  apiUrl("/integrations/gmail/connect", {
+    organization_id: orgId,
+    next,
+    ...(replace && { replace: "true" }),
+  });
 export const slackConnectUrl = (orgId: string, next = "/integrations") =>
   apiUrl("/integrations/slack/connect", { organization_id: orgId, next });
 

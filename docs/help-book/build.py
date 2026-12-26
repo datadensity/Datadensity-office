@@ -419,7 +419,8 @@ s += table(
         ],
         [
             "Integrations → Channels",
-            "Press <b>Connect Gmail</b>. The app sends welcome emails, payslips and letters from this mailbox.",
+            "Press <b>Connect Gmail</b>. There is one mailbox for the company: the app reads its new mail and sends welcome emails, payslips and letters from it. "
+            "If an admin presses <b>Use my mailbox instead</b>, the app asks first, then reads and sends from the admin's mailbox.",
         ],
         [
             "Settings → HR",
@@ -428,7 +429,8 @@ s += table(
         ["Banking", "Add your bank accounts and a Cash account (Section 9)."],
         [
             "Settings → Team",
-            "<b>Invite by email</b> each person who will use the app: <b>Admin</b> can do everything, <b>Member</b> day-to-day work.",
+            "<b>Invite by email</b> each person who will use the app: <b>Admin</b> can do everything, <b>Member</b> day-to-day work. "
+            "Everyone works in the same company spreadsheet, which stays in the owner's Google Drive.",
         ],
     ],
     [0.3, 0.7],

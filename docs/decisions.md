@@ -488,3 +488,22 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Alternatives:** A background job with the token in its payload (keeps a live secret in the jobs table). Email optional (the owner wants it entered every time).
 - **Consequences:** Adding an employee takes a second longer with Gmail connected. Employees added before this have no email until someone edits it in; their "New link" works as before (copy and send).
 
+### D-054 · Browser end-to-end tests with Playwright — 2026-12-26
+- **Context:** The API tests cover the backend, but nothing exercised the screens: a renamed button or a broken page reached production unnoticed. Production now holds real data, so the tests must never touch it.
+- **Decision:**
+  - Playwright tests in `frontend/e2e/`, one file per flow, run one after another (one backend, one database).
+  - The frontend is a **production build** in `.next-e2e` (`NEXT_DIST_DIR`), served with the API behind its own `/api/v1` proxy, as on Render.
+  - The backend is the real app started by `backend/tests/e2e_server.py`: the API tests' fakes for Google, Claude, Slack, Meta and Xero, a throwaway SQLite file, jobs in-process, rate limits off, and test-only `/__e2e` endpoints (reset, sign-in identity, inbox, queued AI answers, sent mail). Test code lives under `backend/tests`, which the production image never copies.
+  - CI runs the suite on every push.
+- **Alternatives:** Mocking the API in the browser (misses the real backend and proxy). Running against a staging copy of production (real Google accounts and AI calls, slow, costly, flaky).
+- **Consequences:** A full run takes about a minute after the build. New screens should come with a flow in `e2e/`.
+
+### D-055 · One mailbox per organisation, replaced only when confirmed — 2026-12-26
+- **Context:** An organisation has one Gmail connection: its mail is read for everyone and HR emails go out from it. Any owner or admin could press **Connect Gmail**; for an admin that silently swapped the owner's mailbox for their own.
+- **Decision:**
+  - Integrations shows the connected mailbox and, when different, who connected it.
+  - The person who connected it sees **Reconnect** (to add a permission). Anyone else sees **Use my mailbox instead**, which asks first, naming both addresses and what changes (whose mail is read, which address HR emails come from).
+  - The server enforces it: `/integrations/gmail/connect` refuses (`gmail_connected_by_other`) when another person's mailbox is connected, unless the request carries `replace=true`. Reconnecting one's own mailbox is never asked.
+  - Spreadsheet and Drive are unchanged: one spreadsheet per organisation, in the owner's Drive, used through the owner's Google grant (D-011), whoever is working.
+- **Alternatives:** Only the owner may connect Gmail (too strict: an admin may run the finance mailbox). One mailbox per person (a bigger change; may come with email memory).
+- **Consequences:** The channels response gains `connected_by_me`. Nothing stored changes.

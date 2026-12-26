@@ -42,6 +42,7 @@ class ConnectionView:
     account: str
     display_name: str
     connected_by: str | None
+    connected_by_me: bool  # Integrations asks before someone replaces another's mailbox
     connected_at: datetime
     last_sync_at: datetime | None
     last_error: str | None
@@ -55,6 +56,10 @@ class ChannelsOverview:
     mine: list[ChannelIdentity]
     can_manage: bool
     webhooks: dict[str, str] = field(default_factory=dict)
+
+
+class GmailConnectedByOther(ConflictError):
+    code = "gmail_connected_by_other"
 
 
 @dataclass(frozen=True)
@@ -103,6 +108,7 @@ class ChannelSetup:
                     account=c.external_account,
                     display_name=c.display_name,
                     connected_by=by.email if by else None,
+                    connected_by_me=c.connected_by_user_id == user.id,
                     connected_at=c.created_at,
                     last_sync_at=c.last_sync_at,
                     last_error=c.last_error,
@@ -134,6 +140,22 @@ class ChannelSetup:
         await self._orgs.get_membership(user, org_id, roles=MANAGERS)
 
     # --- Gmail ------------------------------------------------------------------------
+
+    async def check_gmail_replace(self, user: User, org_id: uuid.UUID, *, replace: bool) -> None:
+        """One mailbox per organisation (D-055): it is read for everyone and HR emails
+        go out from it. Connecting over a mailbox someone else connected replaces it,
+        so it needs an explicit `replace`; reconnecting one's own never does."""
+        await self._manager(user, org_id)
+        current = await self._d.connection(org_id, Channel.GMAIL)
+        if (
+            current is not None
+            and current.connected_by_user_id not in (None, user.id)
+            and not replace
+        ):
+            raise GmailConnectedByOther(
+                f"{current.external_account} is connected. Replacing it means your mailbox "
+                "is read instead, and HR emails go out from your address."
+            )
 
     async def connect_gmail(self, user: User, org_id: uuid.UUID, google_email: str) -> None:
         """After the Google grant: this user's mailbox feeds the organisation."""

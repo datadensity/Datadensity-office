@@ -32,9 +32,10 @@ finance/
 │   │   ├── services/        business logic; framework-agnostic
 │   │   └── storage/         Repository protocol + implementations (business records)
 │   ├── migrations/          Alembic migrations for the platform database
-│   ├── tests/
+│   ├── tests/               API tests; e2e_server.py runs the app with fakes for the browser tests
 │   ├── pyproject.toml, uv.lock, alembic.ini, Dockerfile, .env.example
 ├── frontend/                Next.js app (deployable)
+│   ├── e2e/                 Playwright browser tests, one file per flow (D-054)
 │   └── src/
 │       ├── proxy.ts         redirects to /login when there is no session cookie
 │       ├── app/             routes: (app)/ signed-in shell, (auth)/ login + onboarding

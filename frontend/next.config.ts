@@ -40,6 +40,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Self-contained server bundle for small Docker images (see frontend/Dockerfile).
   output: "standalone",
+  // The browser tests build into their own folder so they never replace this build (D-054).
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,

@@ -57,6 +57,7 @@ In production the container runs `alembic upgrade head` at start (`deploy/render
 | frontend | `npm run typecheck` |
 | frontend | `npm run lint` |
 | frontend | `npm run build` |
+| frontend | `npm run e2e` (browser flows, D-054; first time: `npx playwright install chromium`) |
 
 On Windows, any script that edits source files must read and write UTF-8 explicitly (Python: `encoding="utf-8"` or `PYTHONUTF8=1`). The default code page is cp1252, which corrupts characters such as "·" and "■" and can leave a file empty when a write fails.
 

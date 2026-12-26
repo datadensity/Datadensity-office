@@ -21,7 +21,7 @@ from app.integrations.signatures import meta_signature, slack_signature
 from app.storage.codec import header_keys
 from tests.conftest import SLACK_SIGNING_SECRET, WHATSAPP_APP_SECRET
 from tests.fake_channel_apis import PHONE_NUMBER_ID, SLACK_TOKEN, WA_TOKEN
-from tests.support import API, LOGIN_SCOPES, setup_org
+from tests.support import API, LOGIN_SCOPES, setup_org, sign_in
 
 PDF = b"%PDF-1.7\n% a bill from a channel\n"
 ADA_PHONE = "919876543210"
@@ -444,6 +444,48 @@ def test_gmail_sync_takes_finance_mail_only(client, google, google_apis, base, o
     assert "Invoice 8" not in subjects | {m["subject"] for m in ignored}
     (conn,) = client.get(f"{base}/channels").json()["connections"]
     assert conn["channel"] == "GMAIL" and conn["last_sync_at"] and conn["last_error"] is None
+
+
+def connect_gmail(client, google, org, **params):
+    start = client.get(
+        f"{API}/integrations/gmail/connect",
+        params={"organization_id": org["id"], **params},
+        follow_redirects=False,
+    )
+    if "state=" not in start.headers["location"]:
+        return start  # refused before Google
+    google.scopes = LOGIN_SCOPES | {DRIVE_FILE_SCOPE, GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE}
+    return client.get(
+        f"{API}/auth/google/callback",
+        params={
+            "code": "ok",
+            "state": parse_qs(urlparse(start.headers["location"]).query)["state"][0],
+        },
+        follow_redirects=False,
+    )
+
+
+def test_gmail_of_someone_else_is_replaced_only_when_confirmed(client, google, base, org):
+    """One mailbox per organisation: an admin's Connect must not silently swap
+    the owner's mailbox for their own (D-055)."""
+    assert connect_gmail(client, google, org).headers["location"].endswith("connected=gmail")
+    # The owner reconnecting their own mailbox (say, to add a permission) is never asked.
+    assert connect_gmail(client, google, org).headers["location"].endswith("connected=gmail")
+
+    client.post(f"{base}/invitations", json={"email": "bob@example.com", "role": "ADMIN"})
+    sign_in(client, google, sub="sub-bob", email="bob@example.com")
+    (conn,) = client.get(f"{base}/channels").json()["connections"]
+    assert (conn["display_name"], conn["connected_by"]) == ("ada@example.com", "ada@example.com")
+
+    refused = connect_gmail(client, google, org, next="/integrations")
+    assert refused.headers["location"].endswith("/integrations?error=gmail_connected_by_other")
+    (conn,) = client.get(f"{base}/channels").json()["connections"]
+    assert conn["display_name"] == "ada@example.com"  # untouched
+
+    done = connect_gmail(client, google, org, replace="true")
+    assert done.headers["location"].endswith("connected=gmail")
+    (conn,) = client.get(f"{base}/channels").json()["connections"]
+    assert (conn["display_name"], conn["connected_by"]) == ("bob@example.com", "bob@example.com")
 
 
 # --- Approvals in chat ------------------------------------------------------------------------

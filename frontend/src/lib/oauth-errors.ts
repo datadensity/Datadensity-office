@@ -16,6 +16,8 @@ const MESSAGES: Record<string, string> = {
   slack_failed: "Slack didn't complete the install. Please try again.",
   channel_account_in_use: "That account is already connected to another organisation.",
   permission_denied: "Only owners and admins can connect channels.",
+  gmail_connected_by_other:
+    "Another person's mailbox is connected. Use “Use my mailbox instead” to replace it.",
   conflict: "This channel is not configured on the server yet. See docs/setup.",
   // Accounting software (Phase 10)
   xero_denied: "Connecting Xero was cancelled.",
