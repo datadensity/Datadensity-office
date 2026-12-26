@@ -5,7 +5,7 @@ by the copilot itself."""
 import pytest
 
 from app.copilot.understanding import CopilotUnavailable, Intent, Topic, Understanding
-from tests.support import API, setup_org
+from tests.support import API, setup_org, sign_in
 
 
 @pytest.fixture
@@ -157,3 +157,132 @@ def test_request_limits(client, base):
     assert ask(client, base, "x" * 2001).status_code == 422
     many = [{"role": "user", "text": "x"}] * 21
     assert ask(client, base, "hi", many).status_code == 422
+
+
+# --- Saved chats (D-057) ----------------------------------------------------------------
+
+
+def test_chats_are_kept_and_continue_from_what_was_said(client, base, copilot):
+    copilot.readings += [
+        reading(Intent.UNCLEAR, missing="Which customer?"),
+        reading(Intent.UNCLEAR, missing="And the amount?"),
+    ]
+    first = ask(client, base, "Create   an invoice\nplease").json()
+    chat_id = first["chat_id"]
+    assert chat_id and first["message_id"]
+
+    # The next message continues the chat: the model is shown what was said in
+    # it, not what the client sends.
+    sent = [{"role": "user", "text": "something else"}]
+    second = client.post(
+        f"{base}/copilot", json={"message": "For ABC", "chat_id": chat_id, "history": sent}
+    ).json()
+    assert second["chat_id"] == chat_id
+    assert [(t.role, t.text) for t in copilot.calls[1]["history"]] == [
+        ("user", "Create   an invoice\nplease"),
+        ("assistant", "Which customer?"),
+    ]
+
+    (summary,) = client.get(f"{base}/copilot/chats").json()
+    assert summary["id"] == chat_id and summary["title"] == "Create an invoice please"
+    chat = client.get(f"{base}/copilot/chats/{chat_id}").json()
+    assert [(m["role"], m["text"]) for m in chat["messages"]] == [
+        ("user", "Create   an invoice\nplease"),
+        ("assistant", "Which customer?"),
+        ("user", "For ABC"),
+        ("assistant", "And the amount?"),
+    ]
+    assert chat["messages"][1]["reply"]["intent"] == "unclear"
+    assert chat["messages"][3]["id"] == second["message_id"]
+    assert chat["waiting"] is False
+
+    # A new message without a chat starts another, listed first.
+    copilot.readings.append(reading(Intent.UNCLEAR, missing="Yes?"))
+    other = ask(client, base, "x" * 120).json()["chat_id"]
+    titles = [c["title"] for c in client.get(f"{base}/copilot/chats").json()]
+    assert len(titles) == 2 and titles[0].endswith("…") and len(titles[0]) <= 80
+    assert client.get(f"{base}/copilot/chats").json()[0]["id"] == other
+
+
+def test_a_draft_reply_is_kept_with_what_it_became(client, base, copilot):
+    client.post(f"{base}/customers", json={"name": "ABC Technologies"})
+    copilot.readings.append(
+        reading(Intent.CREATE_INVOICE, customer_name="ABC Technologies", amount="100")
+    )
+    res = ask(client, base, "Invoice ABC for 100").json()
+    chat, message = res["chat_id"], res["message_id"]
+    kept = client.get(f"{base}/copilot/chats/{chat}").json()["messages"][1]
+    assert kept["reply"]["draft"] == res["draft"] and kept["saved"] is None
+
+    url = f"{base}/copilot/chats/{chat}/messages/{message}/saved"
+    saved = {"href": "/invoices/abc", "label": "Open invoice", "message": "Draft invoice saved."}
+    assert client.put(url, json={"saved": saved}).status_code == 204
+    kept = client.get(f"{base}/copilot/chats/{chat}").json()["messages"][1]
+    assert kept["saved"] == {**saved, "submit": None, "submitted": False}
+
+    elsewhere = {**saved, "href": "https://example.com"}
+    assert client.put(url, json={"saved": elsewhere}).status_code == 422
+    question = client.get(f"{base}/copilot/chats/{chat}").json()["messages"][0]["id"]
+    asked = f"{base}/copilot/chats/{chat}/messages/{question}/saved"
+    assert client.put(asked, json={"saved": saved}).status_code == 404
+
+
+def test_a_failed_reply_is_kept_and_left_out_of_what_the_model_sees(client, base, copilot):
+    copilot.readings += [
+        CopilotUnavailable("The AI service is busy."),
+        reading(Intent.UNCLEAR, missing="Which customer?"),
+    ]
+    failed = ask(client, base, "Invoice ABC")
+    assert failed.status_code == 503
+    (summary,) = client.get(f"{base}/copilot/chats").json()
+    assert failed.json()["error"]["details"]["chat_id"] == summary["id"]
+    chat = client.get(f"{base}/copilot/chats/{summary['id']}").json()
+    assert [(m["role"], m["error_code"]) for m in chat["messages"]] == [
+        ("user", None),
+        ("error", "copilot_unavailable"),
+    ]
+    assert chat["messages"][1]["text"] == "The AI service is busy."
+
+    client.post(f"{base}/copilot", json={"message": "again", "chat_id": summary["id"]})
+    assert [t.role for t in copilot.calls[1]["history"]] == ["user"]
+
+
+def test_chats_are_private_and_can_be_deleted(client, google, base, copilot):
+    copilot.readings.append(reading(Intent.UNCLEAR, missing="Which customer?"))
+    res = ask(client, base, "mine").json()
+    chat, message = res["chat_id"], res["message_id"]
+    assert client.post(f"{base}/invitations", json={"email": "bob@example.com"}).status_code == 201
+
+    # Another member of the organisation can't see, continue or change it.
+    sign_in(client, google, sub="sub-bob", email="bob@example.com")
+    assert client.get(f"{base}/copilot/chats").json() == []
+    assert client.get(f"{base}/copilot/chats/{chat}").status_code == 404
+    assert client.post(f"{base}/copilot", json={"message": "x", "chat_id": chat}).status_code == 404
+    saved = {"href": "/invoices", "label": "Open", "message": "Saved."}
+    put = client.put(f"{base}/copilot/chats/{chat}/messages/{message}/saved", json={"saved": saved})
+    assert put.status_code == 404
+    assert client.delete(f"{base}/copilot/chats/{chat}").status_code == 404
+
+    sign_in(client, google)
+    assert client.delete(f"{base}/copilot/chats/{chat}").status_code == 204
+    assert client.get(f"{base}/copilot/chats/{chat}").status_code == 404
+    assert client.get(f"{base}/copilot/chats").json() == []
+
+
+def test_a_question_without_a_reply_yet_is_being_answered():
+    from datetime import timedelta
+
+    from app.db.base import utc_now
+    from app.db.models import CopilotChatMessage
+    from app.services.copilot_chats import title_of, waiting
+
+    def turn(role: str, minutes_ago: float) -> CopilotChatMessage:
+        return CopilotChatMessage(
+            role=role, text="t", created_at=utc_now() - timedelta(minutes=minutes_ago)
+        )
+
+    assert waiting([turn("user", 0.5)])
+    assert not waiting([turn("user", 3)])  # lost: a restart or a dropped connection
+    assert not waiting([turn("user", 1), turn("assistant", 0.5)])
+    assert not waiting([])
+    assert title_of("  short  ") == "short"

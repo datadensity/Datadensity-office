@@ -523,3 +523,16 @@ Format: **context** (why a choice was needed) · **decision** · **alternatives*
 - **Why Voyage AI:** Anthropic has no embeddings model and recommends Voyage; the key is separate and cheap.
 - **Alternatives:** Copying the whole mailbox (the owner asked for new mail only; heavy for a large mailbox). Gmail search only (no amounts, no attachments, words only). A separate vector database (one more service; pgvector is in Supabase already).
 - **Consequences:** The database grows with mail: roughly 5–15 KB per email with vectors, so about 150 MB for 10,000 emails (Supabase's free plan has 500 MB). Mailboxes connected before this release are kept from the deploy onwards. Scanned documents and photos are found through what the reader read from them, not their own text.
+
+### D-057 · Copilot chats are kept, with New chat and a history — 2026-12-26
+- **Context:** The copilot's conversation lived only in the page. Opening another section, or reloading, lost it; the person had to ask again (a billed AI call) and a draft confirmed earlier showed its **Create draft** button again.
+- **Decision:**
+  - **Kept on the server**, in two platform tables (never the Sheet): `copilot_chats` (whose, title, when) and `copilot_chat_messages` (each turn: the person's words, the copilot's full reply with its draft or table, or why there was no reply). Migration 0014 only adds tables.
+  - **Private to the person.** Another member of the organisation, its owner too, gets "not found". Chats go when the person or the organisation is deleted.
+  - **The server keeps the conversation.** `POST /copilot` takes `chat_id`; without one it starts a chat, titled with the first message (no AI call). The model is shown the words of the last 10 turns of that chat. `history` in the request is used only without a chat, for older clients.
+  - **Leaving mid-answer loses nothing.** The question is saved before the AI call. A reopened chat whose last question has no reply yet (under 2 minutes old) shows "Reading your books…" and checks every 3 seconds.
+  - **Drafts remember what they became.** When a draft is saved (and when it is submitted for approval) the page records the link (`PUT …/chats/{chat}/messages/{message}/saved`, paths inside the app only), so a reopened chat shows **Open …** and not a second **Create draft**.
+  - **The page:** a history column (**New chat**, chats newest first, delete), the chat in the address (`?chat=`), and the last chat reopened on coming back (kept per organisation in the browser).
+- **Alternatives:** Keeping chats in the browser only (lost on another device, and a reply that arrives after leaving the page is lost). AI-written titles (a billed call per chat for little gain).
+- **Consequences:** The database grows with use: a few KB per turn. A failed reply is kept too (with its reason) and left out of what the model sees.
+

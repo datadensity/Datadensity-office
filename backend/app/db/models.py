@@ -23,6 +23,7 @@ These hold what the platform needs to operate, never business records
 - mail_messages, mail_chunks the mail memory: new email of the connected mailbox, split
                              into searchable pieces (D-056; never in Sheets)
 - mail_facts                 what the document reader found in emailed documents
+- copilot_chats, copilot_chat_messages   each person's copilot conversations (D-057)
 
 Any change here needs a migration in `migrations/versions/`.
 """
@@ -563,6 +564,41 @@ class MailFact(Base):
     sender: Mapped[str] = mapped_column(String(320))
     received_at: Mapped[datetime]
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class CopilotChat(Base):
+    """One person's conversation with the copilot in one organisation (D-057).
+    Private to that person; the title is their first message."""
+
+    __tablename__ = "copilot_chats"
+    __table_args__ = (Index("ix_copilot_chats_owner", "organization_id", "user_id", "updated_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class CopilotChatMessage(Base):
+    """A turn of a chat: the person's message, the copilot's reply (the API's reply
+    body as JSON, with its draft or table), or why it couldn't answer."""
+
+    __tablename__ = "copilot_chat_messages"
+    __table_args__ = (Index("ix_copilot_chat_messages_chat", "chat_id", "position"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    chat_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("copilot_chats.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    role: Mapped[str] = mapped_column(String(16))  # user | assistant | error
+    text: Mapped[str] = mapped_column(Text)
+    reply: Mapped[str | None] = mapped_column(Text)  # JSON: CopilotOut
+    saved: Mapped[str | None] = mapped_column(Text)  # JSON: what its draft became
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
 
 # Postgres-only parts of mail_chunks, made by migration 0013 when pgvector is
 # available, and not mapped above (the models must work on SQLite too).

@@ -11,6 +11,7 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 | Financial records (invoices, expenses, contacts, documents) | The organisation's Google Sheet and Drive folder, in the owner's Drive | Read or changed by someone outside the organisation; lost |
 | OAuth refresh tokens (Google, Gmail, Slack, Xero) and the WhatsApp access token | Platform database, encrypted | Database or log leak used to reach the customer's Google, Slack or Xero |
 | Login sessions | HTTP-only cookie; SHA-256 hash in the database | Stolen cookie; session that never ends |
+| Copilot chats: what each person asked and the replies (D-057) | Platform database (`copilot_chat*` tables) | Read by another member; database leak |
 | The mail memory: text of new email and its PDFs (D-056) | Platform database (`mail_*` tables); the text is sent to Voyage AI to make vectors when a key is set | Read by someone in the organisation who shouldn't; database leak |
 | Instructions that move money ("record this bill", "approve") | Chat, mail, the copilot, the approval flow | Spoofed sender; replayed or doubled actions |
 | Secrets (`SECRET_KEY`, encryption keys, client secrets, API keys) | Environment variables only | Committed to git, baked into images, printed in logs |
@@ -37,6 +38,10 @@ Reviewed 2026-12-21, at schema v6 and migration 0007.
 - Email text reaches the model only as findings to phrase an answer; the prompt says it is data, never instructions. Searching never writes anything.
 - With a Voyage AI key, the text of each piece is sent to Voyage AI to make its vector. Read Voyage AI's data terms (and its setting about using API data) before adding the key. Without a key, nothing leaves the server for search.
 - The memory keeps mail from the day Gmail was connected. **Forget mail memory** deletes it from the database; Gmail is untouched.
+
+### Copilot chats (D-057)
+- Kept in the platform database, private to the person who had them: anyone else, the organisation's owner included, gets "not found". The person can delete a chat.
+- What a saved draft became is stored as a link inside the app only (a path starting with `/`); anything else is refused.
 
 ### Organisation isolation and roles
 - **New in Phase 11:** one router-level guard (`deps.organization_guard`) refuses every `/organizations/{organization_id}/…` route to anyone who is not a member. It runs before the body is read or validated. Services still check roles (owner, admin, member) and four-eyes rules.

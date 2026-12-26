@@ -573,10 +573,12 @@ s += box(
     ],
 )
 s += box(
-    "Other keys",
+    "Keys and chats",
     [
         "■ <b>Enter</b> sends. <b>Shift + Enter</b> starts a new line.",
-        "■ <b>New conversation</b> clears the chat and starts fresh. Your records are not affected.",
+        "■ Your chats are kept. Go to another page and come back: the chat is still there, even if the reply was still coming.",
+        "■ <b>New chat</b> starts a fresh one. Earlier chats are listed under <b>History</b>; click one to open it, or × to delete it.",
+        "■ Your chats are private: no one else in the company can see them.",
     ],
     color=SOFT,
     edge=LINE,

@@ -1,14 +1,16 @@
-"""Request and response bodies for /copilot."""
+"""Request and response bodies for /copilot and its saved chats."""
 
-from datetime import date
-from typing import Annotated, Any
+import json
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.copilot.drafts import Draft, DraftKind
 from app.copilot.queries import ColumnKind, QueryResult
 from app.copilot.understanding import Intent, Topic, Turn
+from app.db.models import CopilotChat, CopilotChatMessage
 from app.services.copilot import CopilotReply
 
 MAX_MESSAGE = 2000
@@ -17,6 +19,9 @@ MAX_HISTORY = 20
 
 class CopilotIn(BaseModel):
     message: Annotated[str, Field(min_length=1, max_length=MAX_MESSAGE)]
+    # The chat to continue; none starts a new one. The conversation so far is
+    # then read from the chat, and `history` is used only without one (older clients).
+    chat_id: UUID | None = None
     history: Annotated[list[Turn], Field(max_length=MAX_HISTORY)] = []
 
 
@@ -102,6 +107,9 @@ class CopilotOut(BaseModel):
     reply: str
     draft: DraftOut | None
     result: ResultOut | None
+    # Where the reply was kept: its chat, and the reply's own id there.
+    chat_id: UUID | None = None
+    message_id: UUID | None = None
 
     @classmethod
     def of(cls, r: CopilotReply) -> "CopilotOut":
@@ -111,3 +119,73 @@ class CopilotOut(BaseModel):
             draft=DraftOut.of(r.draft) if r.draft else None,
             result=ResultOut.of(r.result) if r.result else None,
         )
+
+
+# --- Saved chats (D-057) --------------------------------------------------------------
+
+
+class SubmitOut(BaseModel):
+    entity: Literal["invoice", "expense"]
+    id: UUID
+    version: int
+
+
+class SavedDraft(BaseModel):
+    """What a reply's draft became: a link to the record, and whether it was
+    then submitted for approval."""
+
+    href: Annotated[str, Field(max_length=500)]
+    label: Annotated[str, Field(max_length=100)]
+    message: Annotated[str, Field(max_length=300)]
+    submit: SubmitOut | None = None
+    submitted: bool = False
+
+    @field_validator("href")
+    @classmethod
+    def _inside_the_app(cls, value: str) -> str:
+        if not value.startswith("/") or value.startswith("//"):
+            raise ValueError("must be a path inside the app")
+        return value
+
+
+class ChatSummaryOut(BaseModel):
+    id: UUID
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def of(cls, c: CopilotChat) -> "ChatSummaryOut":
+        return cls(id=c.id, title=c.title, created_at=c.created_at, updated_at=c.updated_at)
+
+
+class ChatMessageOut(BaseModel):
+    id: UUID
+    role: Literal["user", "assistant", "error"]
+    text: str
+    reply: CopilotOut | None  # assistant turns
+    error_code: str | None  # error turns: why there was no reply
+    saved: SavedDraft | None
+    created_at: datetime
+
+    @classmethod
+    def of(cls, m: CopilotChatMessage) -> "ChatMessageOut":
+        stored = json.loads(m.reply) if m.reply else None
+        return cls(
+            id=m.id,
+            role=m.role,  # type: ignore[arg-type]
+            text=m.text,
+            reply=CopilotOut.model_validate(stored) if m.role == "assistant" and stored else None,
+            error_code=(stored or {}).get("code") if m.role == "error" else None,
+            saved=SavedDraft.model_validate_json(m.saved) if m.saved else None,
+            created_at=m.created_at,
+        )
+
+
+class ChatOut(ChatSummaryOut):
+    messages: list[ChatMessageOut]
+    waiting: bool  # the last question is still being answered
+
+
+class SavedIn(BaseModel):
+    saved: SavedDraft

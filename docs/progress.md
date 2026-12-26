@@ -29,6 +29,7 @@ Where Datadensity office stands against [plan.md](plan.md). Two separate questio
 | 20 | Browser end-to-end tests: six flows in Playwright, in CI (D-054) | Yes: 7 tests pass, twice in a row | Not applicable |
 | 21 | One mailbox per organisation, replaced only when confirmed (D-055) | Yes (API test and `06-team`) | No |
 | 22 | Mail memory: the copilot searches new email and its documents; invoices in the email body are filed (D-056) | Yes: SQLite, Postgres with and without pgvector, `07-mail-memory` | No |
+| 23 | Copilot chats are kept: New chat, history, reopened after leaving the page (D-057) | Yes: API tests, `08-copilot-chats` | No |
 
 ## Now
 

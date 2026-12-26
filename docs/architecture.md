@@ -60,7 +60,7 @@ Create folders when the first file needs them, not before. Background work lives
 
 | | Platform data | Business records |
 |---|---|---|
-| What | users, sessions, Google credentials, organisations (with approval policy), memberships, invitations, jobs, channel connections (encrypted tokens), member identities on channels, approval notices sent, the mail memory (D-056) | customers, vendors, invoices, expenses, documents, messages, approvals, audit log |
+| What | users, sessions, Google credentials, organisations (with approval policy), memberships, invitations, jobs, channel connections (encrypted tokens), member identities on channels, approval notices sent, the mail memory (D-056), copilot chats (D-057) | customers, vendors, invoices, expenses, documents, messages, approvals, audit log |
 | Where | SQL database (`backend/app/db/`), SQLite locally, Postgres in production | the organisation's own Google Spreadsheet |
 | Access | services use SQLAlchemy `AsyncSession` directly | services use `Repository[T]` (`storage/`) |
 | Schema changes | Alembic migration in `backend/migrations/versions/` | `storage/schema.py` (additive only, except retired empty tabs; bump `SCHEMA_VERSION`) |
@@ -158,7 +158,8 @@ POST /expenses|/invoices with document_id → record, then back-link (services/f
 ## Copilot (Phase 6)
 
 ```text
-POST /copilot {message, history} → services/copilot.py
+POST /copilot {message, chat_id?} → routes/copilot.py keeps the turn (services/copilot_chats.py)
+  → services/copilot.py
   integrations/claude_copilot.py  understand → Understanding JSON (copilot/understanding.py)
   command  → copilot/drafts.py    resolve contact, calculate, validate → Draft (finance API body)
   question → copilot/queries.py   fixed read-only query over the books → QueryResult
@@ -170,6 +171,7 @@ Confirm (browser) → the normal /customers, /vendors, /invoices, /expenses endp
 - One `AsyncAnthropic` client per process (`integrations/claude.py`) serves the document reader and the copilot. Both models are injectable via `create_app(document_reader=…, copilot_model=…)`.
 - Tests: `test_copilot_rules.py` (pure), `test_copilot_api.py` (HTTP with `FakeCopilot`; drafts posted to the real finance API), `test_claude_adapters.py` (real SDK, fake HTTP transport).
 - To add a question type: add a `Topic`, a query function in `copilot/queries.py` and a line in the prompt.
+- Chats (D-057): `copilot_chats` and `copilot_chat_messages`, private to the person (`services/copilot_chats.py`). The question is committed before the AI call; the reply (the API body as JSON) or the error after it. The model sees the words of the chat's last 10 turns. `GET/DELETE /copilot/chats[/{id}]` and `PUT …/messages/{id}/saved` (what a draft became).
 
 ## Approvals (Phase 7)
 

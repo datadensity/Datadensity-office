@@ -49,6 +49,7 @@ npm run e2e:report                # the HTML report, with traces of any failure
 | `05-payroll-claims` | Portal claim → approved → paid, with emails; payroll month started → approved → paid, payslip emailed and in the portal |
 | `06-team` | Admin and member invited; the admin sees the owner's data; replacing the owner's mailbox asks first, naming both; a member sees no HR pages and can't connect channels |
 | `07-mail-memory` | Two emailed invoices and one written in an email → read → Integrations shows the mail memory → the Copilot lists the invoices over ₹2,50,000 with links to Gmail |
+| `08-copilot-chats` | A draft confirmed in a chat → leave the page and come back: the chat and the saved record are still there → **New chat** → reload keeps it → open the first chat from the history → delete one |
 
 CI runs the suite on every push (job **Browser end-to-end**) and keeps the report when it fails.
 
@@ -212,6 +213,7 @@ Run it locally after [setup.md](setup.md) Part A, and again on production after 
 - [ ] Gmail: Integrations → Channels → Connect Gmail. Email yourself a PDF invoice → after **Check now** it is in Documents and the Inbox. Both ways count: from another address, or from the mailbox to itself (Gmail marks it Sent and Inbox). Mail sent only to others is never read.
 - [ ] Invoice in the email body: email yourself "Your order #1" with the text "Tax invoice 1, order total Rs. 2,75,000" and no attachment → **Check now** → Documents shows "Email - Your order 1.pdf".
 - [ ] Mail memory: Integrations → Mail memory counts the new emails. Copilot: "invoices over 2.5 lakh from my email" lists the emailed invoices above that amount, each linking to Gmail. "the email about <something you remember>" finds it by meaning when `VOYAGE_API_KEY` is set (Search: "By meaning and words").
+- [ ] Copilot chats: ask something, open Banking, come back: the chat is still there (also when you leave before the reply arrives). **New chat**, then open the first chat from **History**; a draft saved earlier shows its link, not **Create draft**. Another member doesn't see your chats.
 - [ ] Production only, Slack: Add to Slack. DM the app a bill and "what is overdue?" → filed and answered. An approval request arrives as a DM with buttons; pressing Approve applies it.
 - [ ] Production only, WhatsApp: connect the number, link your own number in Settings → Your channels. Send a receipt photo and a question → filed and answered.
 

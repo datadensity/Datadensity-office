@@ -112,16 +112,61 @@ export interface CopilotReply {
   reply: string;
   draft: Draft | null;
   result: QueryResult | null;
+  /** Where the reply was kept: its chat, and the reply's id there. */
+  chat_id: string | null;
+  message_id: string | null;
 }
 
-/** Turns of earlier conversation sent with each message (the server takes up to 20). */
-export const HISTORY_TURNS = 10;
+/** What a reply's draft became, kept with the chat (D-057). */
+export interface SavedDraft {
+  href: string;
+  label: string;
+  message: string;
+  /** A new invoice or expense draft can go straight to the approval queue. */
+  submit?: { entity: "invoice" | "expense"; id: string; version: number } | null;
+  submitted?: boolean;
+}
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant" | "error";
+  text: string;
+  reply: CopilotReply | null;
+  error_code: string | null;
+  saved: SavedDraft | null;
+  created_at: string;
+}
+
+export interface Chat extends ChatSummary {
+  messages: ChatMessage[];
+  /** The last question is still being answered. */
+  waiting: boolean;
+}
+
 export const MAX_MESSAGE = 2000;
 
 export const copilotApi = {
-  ask: (orgId: string, message: string, history: Turn[]) =>
+  /** Without a chat, the server starts one; the conversation so far is read from it. */
+  ask: (orgId: string, message: string, chatId: string | null) =>
     apiFetch<CopilotReply>(`/organizations/${orgId}/copilot`, {
       method: "POST",
-      json: { message, history: history.slice(-HISTORY_TURNS) },
+      json: { message, chat_id: chatId },
     }),
+  chats: (orgId: string) => apiFetch<ChatSummary[]>(`/organizations/${orgId}/copilot/chats`),
+  chat: (orgId: string, chatId: string) =>
+    apiFetch<Chat>(`/organizations/${orgId}/copilot/chats/${chatId}`),
+  deleteChat: (orgId: string, chatId: string) =>
+    apiFetch<void>(`/organizations/${orgId}/copilot/chats/${chatId}`, { method: "DELETE" }),
+  rememberSaved: (orgId: string, chatId: string, messageId: string, saved: SavedDraft) =>
+    apiFetch<void>(
+      `/organizations/${orgId}/copilot/chats/${chatId}/messages/${messageId}/saved`,
+      { method: "PUT", json: { saved } },
+    ),
 };

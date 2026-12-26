@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/finance/status-badge";
 import { useOrganization } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import type { RecordEntity } from "@/lib/api/channels";
-import type { Draft } from "@/lib/api/copilot";
+import type { Draft, SavedDraft } from "@/lib/api/copilot";
 import { financeApi, type ContactKind, type LineInput } from "@/lib/api/finance";
 import { formatDate } from "@/lib/locale";
 import { formatMoney } from "@/lib/money";
@@ -24,13 +24,7 @@ const CONTACT_KIND: Record<"customer" | "vendor", ContactKind> = {
   vendor: "vendors",
 };
 
-interface Saved {
-  href: string;
-  label: string;
-  message: string;
-  /** A new invoice or expense draft can go straight to the approval queue. */
-  submit?: { entity: "invoice" | "expense"; id: string; version: number };
-}
+type Saved = SavedDraft;
 
 function Facts({ items }: { items: [string, React.ReactNode][] }) {
   return (
@@ -117,10 +111,14 @@ interface DraftCardProps {
   draft: Draft;
   /** Told what the draft became once it is saved (the Inbox marks its message done). */
   onSaved?: (record: { entity: RecordEntity; id: string }) => void;
+  /** What the draft became when it was shown before (a reopened copilot chat). */
+  saved?: SavedDraft | null;
+  /** Told what the draft became, and when it is submitted, to keep it with the chat. */
+  onRemember?: (saved: SavedDraft) => void;
 }
 
 /** A proposed record. Saving it goes through the normal finance API, as a person. */
-export function DraftCard({ draft, onSaved }: DraftCardProps) {
+export function DraftCard({ draft, onSaved, saved: before, onRemember }: DraftCardProps) {
   const org = useOrganization();
   const [keys] = useState(() => ({
     contact: crypto.randomUUID(),
@@ -131,8 +129,12 @@ export function DraftCard({ draft, onSaved }: DraftCardProps) {
   const [error, setError] = useState<unknown>(null);
   /** Where the records a duplicate warning lists live (it depends on which call refused). */
   const [duplicatesAt, setDuplicatesAt] = useState("");
-  const [saved, setSaved] = useState<Saved | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [saved, setSavedState] = useState<Saved | null>(before ?? null);
+  const [submitted, setSubmitted] = useState(Boolean(before?.submitted));
+  const setSaved = (next: Saved) => {
+    setSavedState(next);
+    onRemember?.(next);
+  };
 
   async function submitForApproval(target: NonNullable<Saved["submit"]>) {
     setPending(true);
@@ -144,6 +146,7 @@ export function DraftCard({ draft, onSaved }: DraftCardProps) {
         await financeApi.expenseAction(org.id, target.id, "submit", target.version);
       }
       setSubmitted(true);
+      if (saved) onRemember?.({ ...saved, submitted: true });
     } catch (err) {
       setError(err);
     } finally {
